@@ -1431,6 +1431,9 @@
           <label style="font-size:12px; font-weight:600; color:var(--text-body);">Reference / Sample Photos (Optional):</label>
           <input type="file" id="adminTaskPhotoFile" accept="image/*" multiple>
 
+          <label style="font-size:12px; font-weight:600; color:var(--text-body);">🎥 Training Video / YouTube URL (Optional):</label>
+          <input type="text" id="adminTaskVideoUrl" placeholder="https://www.youtube.com/watch?v=... ya https://youtu.be/...">
+
           <button onclick="sendPermanentTask()" class="btn-primary" style="width:100%; padding:13px; font-size:14px; margin-top:8px;" id="btnAssignAdhoc">
             Assign & Save to Permanent Sheet 🚀
           </button>
@@ -1728,12 +1731,18 @@
     <!-- 3. Video Modal -->
     <div id="videoModal" class="modal">
       <div class="modal-content">
-        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:10px; margin-bottom:14px;">
-          <h3 style="color:var(--text-main); margin:0; font-size:16px;">🎥 Training Video</h3>
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:10px; margin-bottom:10px;">
+          <div>
+            <h3 style="color:var(--text-main); margin:0; font-size:16px;">🎥 Training Video</h3>
+            <div id="videoModalTaskTitle" style="font-size:11.5px; color:var(--primary); font-weight:600; margin-top:2px;"></div>
+          </div>
           <button onclick="closeVideoModal()" class="btn-outline" style="width:28px; height:28px; padding:0; border-radius:50%; font-size:13px;">✕</button>
         </div>
-        <iframe id="sopVideoPlayer" width="100%" height="280px" style="border:none; border-radius:var(--radius-md);" allow="autoplay"></iframe>
-        <button onclick="closeVideoModal()" class="btn-outline" style="width:100%; padding:10px; margin-top:12px;">Close Video</button>
+        <iframe id="sopVideoPlayer" width="100%" height="260px" style="border:none; border-radius:var(--radius-md); background:#000;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <a id="sopVideoExternalLink" href="#" target="_blank" rel="noopener noreferrer" style="flex:1; display:none; text-align:center; padding:10px; background:#dc2626; color:#ffffff; border-radius:var(--radius-md); text-decoration:none; font-size:12.5px; font-weight:700;">↗️ YouTube App / Browser me kholein</a>
+          <button onclick="closeVideoModal()" class="btn-outline" style="flex:1; padding:10px;">Close Video</button>
+        </div>
       </div>
     </div>
 
@@ -2233,6 +2242,7 @@
         var taskTitle = document.getElementById("adminAdhocTask").value.trim();
         var subDesc = document.getElementById("adminTaskSubDesc") ? document.getElementById("adminTaskSubDesc").value.trim() : "";
         var sopText = document.getElementById("adminTaskSOP") ? document.getElementById("adminTaskSOP").value.trim() : "";
+        var videoUrl = document.getElementById("adminTaskVideoUrl") ? document.getElementById("adminTaskVideoUrl").value.trim() : "";
         var priority = document.getElementById("adminTaskPriority") ? document.getElementById("adminTaskPriority").value : "Normal";
         var photoInput = document.getElementById("adminTaskPhotoFile");
         var btn = document.getElementById("btnAssignAdhoc");
@@ -2281,10 +2291,11 @@
             document.getElementById("adminAdhocTask").value = "";
             if (document.getElementById("adminTaskSubDesc")) document.getElementById("adminTaskSubDesc").value = "";
             if (document.getElementById("adminTaskSOP")) document.getElementById("adminTaskSOP").value = "";
+            if (document.getElementById("adminTaskVideoUrl")) document.getElementById("adminTaskVideoUrl").value = "";
             photoInput.value = "";
             setTimeout(function() { document.getElementById("adminMsg").innerText = ""; }, 5000);
             loadAdminHistory();
-          }).assignTaskPermanently(staff, freqVal, taskTitle, subDesc, deadlineStr, timeSlot, sopText, photoArray, priority);
+          }).assignTaskPermanently(staff, freqVal, taskTitle, subDesc, deadlineStr, timeSlot, sopText, photoArray, priority, videoUrl);
         }
 
         if (files.length > 0) {
@@ -3308,6 +3319,8 @@ function renderStaffContent() {
               html += "</div></div>";
             }
 
+            html += renderTaskVideoBoxHtml(t.sopVideo, t.sourceSheet || "Adhoc_Tasks", t.task);
+
             html += "<div class='subtask-row " + (isCompleted ? "completed" : "") + "'>";
             if(isCompleted) {
               html += "<div class='subtask-name' style='color:var(--text-muted); font-size:12px; margin-bottom:0;'>Status: Done</div>";
@@ -3390,7 +3403,7 @@ function renderStaffContent() {
                 html += "<div style='margin-top:8px;'><a href='#' onclick='openPhotoZoomDirect(\"" + encodeURIComponent(firstTask.refPhoto) + "\", \"Reference Document\"); return false;' style='font-size:11px; color:var(--primary); text-decoration:none;'>📄 View Reference Document / Template Form</a></div>";
               }
               if (firstTask.sopVideo && firstTask.sopVideo.trim() !== '') {
-                html += "<div style='margin-top:6px;'><button type='button' style='width:auto; padding:4px 8px; font-size:10px; background:#da3633; color:white;' onclick='openVideoModal(\"" + encodeURIComponent(firstTask.sopVideo) + "\")'>🎥 Watch Training Video</button></div>";
+                html += "<div style='margin-top:6px;'><button type='button' style='width:auto; padding:4px 8px; font-size:10px; background:#da3633; color:white;' onclick='openVideoModal(\"" + encodeURIComponent(firstTask.sopVideo) + "\", \"" + encodeURIComponent(mainTask) + "\")'>🎥 Watch Training Video</button></div>";
               }
               html += "</div></div>";
             }
@@ -3412,6 +3425,9 @@ function renderStaffContent() {
             html += "<div class='troubleshoot-body' id='" + tbId + "'>" + troubleText + "</div>";
             html += "</div>";
 
+            // TRAINING VIDEO BOX (Right below Troubleshoot - synced with Sheet Video Column)
+            html += renderTaskVideoBoxHtml(firstTask.sopVideo, firstTask.sourceSheet, mainTask);
+
             // SOURCE SHEET INDICATOR
             if (firstTask.sourceSheet) {
               html += "<div style='font-size:9px; color:var(--text-muted); margin-bottom:8px;'>📊 Sheet: <b>" + firstTask.sourceSheet + "</b> (CEO can edit here)</div>";
@@ -3420,7 +3436,7 @@ function renderStaffContent() {
             if(firstTask.sop || firstTask.sopVideo) {
               html += "<div style='display:flex; gap:6px; margin-bottom:12px;'>";
               if(firstTask.sop) html += "<button class='btn-info' style='padding:6px; font-size:11px;' onclick='openSopModal(\"" + encodeURIComponent(firstTask.sop) + "\")'>📖 View SOP</button>";
-              if(firstTask.sopVideo) html += "<button class='btn-danger' style='padding:6px; font-size:11px;' onclick='openVideoModal(\"" + encodeURIComponent(firstTask.sopVideo) + "\")'>🎥 SOP Video</button>";
+              if(firstTask.sopVideo) html += "<button class='btn-danger' style='padding:6px; font-size:11px;' onclick='openVideoModal(\"" + encodeURIComponent(firstTask.sopVideo) + "\", \"" + encodeURIComponent(mainTask) + "\")'>🎥 SOP Video</button>";
               html += "</div>";
             }
             
@@ -3805,13 +3821,76 @@ function renderStaffContent() {
 
       function openSopModal(encodedText) { document.getElementById("sopTextContent").innerText = decodeURIComponent(encodedText); document.getElementById("sopModal").style.display = "block"; }
       function closeSopModal() { document.getElementById("sopModal").style.display = "none"; }
-      function openVideoModal(videoUrl) { 
-        var url = decodeURIComponent(videoUrl);
-        if(url.includes("drive.google.com/file/d/")) url = url.replace("/view", "/preview").replace("?usp=sharing", "");
-        document.getElementById("sopVideoPlayer").src = url; 
-        document.getElementById("videoModal").style.display = "block"; 
+      function formatVideoEmbedInfo(rawUrl) {
+        var url = String(rawUrl || "").trim();
+        if (!url) return { embedUrl: "", openUrl: "", isYouTube: false };
+        var ytMatch = url.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i);
+        if (ytMatch && ytMatch[1]) {
+          return {
+            embedUrl: "https://www.youtube.com/embed/" + ytMatch[1] + "?rel=0&playsinline=1",
+            openUrl: url,
+            isYouTube: true,
+            videoId: ytMatch[1]
+          };
+        }
+        var driveUrl = url;
+        if (driveUrl.indexOf("drive.google.com/file/d/") !== -1) {
+          driveUrl = driveUrl.replace(/\/view.*$/i, "/preview").replace("?usp=sharing", "");
+        }
+        return { embedUrl: driveUrl, openUrl: url, isYouTube: false };
       }
-      function closeVideoModal() { document.getElementById("sopVideoPlayer").src = ""; document.getElementById("videoModal").style.display = "none"; }
+
+      function renderTaskVideoBoxHtml(videoUrl, sourceSheet, taskTitle) {
+        var vid = videoUrl ? String(videoUrl).trim() : "";
+        var safeSheet = encodeURIComponent(sourceSheet || "Staff Sheet");
+        var safeTitle = encodeURIComponent(taskTitle || "Training Video");
+        if (vid !== "") {
+          var safeVid = encodeURIComponent(vid);
+          var out = "<div class='troubleshoot-box' style='border-color:#fca5a5; background:#fef2f2; margin-bottom:8px;'>";
+          out += "<div class='troubleshoot-title' onclick='openVideoModal(\"" + safeVid + "\", \"" + safeTitle + "\")' style='background:#fef2f2; color:#b91c1c;'>";
+          out += "<span>🎥 Task Video Guide (Samajhne ke liye)</span>";
+          out += "<span style='background:#dc2626; color:#ffffff; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700;'>▶ Watch Video</span>";
+          out += "</div></div>";
+          return out;
+        }
+        var emptyOut = "<div class='troubleshoot-box' style='margin-bottom:8px; border-style:dashed;'>";
+        emptyOut += "<div class='troubleshoot-title' onclick='showNoVideoNotice(\"" + safeSheet + "\")' style='color:var(--text-muted);'>";
+        emptyOut += "<span>🎥 Task Video Guide (YouTube)</span>";
+        emptyOut += "<span style='font-size:10.5px; background:var(--bg-subtle); color:var(--text-muted); padding:2px 8px; border-radius:10px; border:1px solid var(--border-subtle);'>Sheet me link daalein</span>";
+        emptyOut += "</div></div>";
+        return emptyOut;
+      }
+
+      function showNoVideoNotice(encodedSheetName) {
+        var shName = decodeURIComponent(encodedSheetName || "Staff Sheet");
+        alert("ℹ️ Is task ke liye abhi koi Video URL add nahi hai.\n\nGoogle Sheet (\x27" + shName + "\x27) ke \x27Training Video URL\x27 column me koi bhi YouTube link paste karein, wo turant yahan dikhne lagega!");
+      }
+
+      function openVideoModal(videoUrl, encodedTitle) {
+        var url = decodeURIComponent(videoUrl || "");
+        var title = encodedTitle ? decodeURIComponent(encodedTitle) : "";
+        var info = formatVideoEmbedInfo(url);
+        var titleEl = document.getElementById("videoModalTaskTitle");
+        if (titleEl) titleEl.innerText = title ? ("Task: " + title) : "";
+        var player = document.getElementById("sopVideoPlayer");
+        if (player) player.src = info.embedUrl;
+        var extLink = document.getElementById("sopVideoExternalLink");
+        if (extLink) {
+          if (info.openUrl) {
+            extLink.href = info.openUrl;
+            extLink.style.display = "block";
+          } else {
+            extLink.style.display = "none";
+          }
+        }
+        document.getElementById("videoModal").style.display = "block";
+      }
+
+      function closeVideoModal() {
+        var player = document.getElementById("sopVideoPlayer");
+        if (player) player.src = "";
+        document.getElementById("videoModal").style.display = "none";
+      }
 
       function sendEOD() {
         var text = "Hello Sir, meri EOD Report - " + loggedInUser.name + " (" + loggedInUser.role + "). Aaj ke saare task update kar diye hain.";
