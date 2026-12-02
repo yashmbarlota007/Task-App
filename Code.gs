@@ -115,6 +115,34 @@ function getStaffListForAdmin() {
   return ["👥 All Staff"].concat(roles).concat(["------------------"]).concat(list);
 }
 
+function getStaffListForOneTimeAssign() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("staff master");
+  if (!sheet) return { staff: [], teams: [] };
+  var allData = sheet.getDataRange().getValues();
+  if (allData.length <= 1) return { staff: [], teams: [] };
+
+  var staffOpts = [];
+  var teamSet = {};
+  var teamsOpts = [];
+  var seenStaff = {};
+
+  for (var i = 1; i < allData.length; i++) {
+    var name = allData[i][1] ? allData[i][1].toString().trim() : "";
+    var role = allData[i][5] ? allData[i][5].toString().trim() : (allData[i][4] ? allData[i][4].toString().trim() : "Staff");
+    var rClean = role.toLowerCase();
+    if (name && !seenStaff[name.toLowerCase()]) {
+      seenStaff[name.toLowerCase()] = true;
+      staffOpts.push({ value: "👤 " + name, label: "👤 " + name + " (" + role + ")" });
+    }
+    if (role && rClean !== "owner" && rClean !== "ceo" && rClean !== "admin" && !teamSet[rClean]) {
+      teamSet[rClean] = true;
+      teamsOpts.push({ value: "🏢 Team: " + role, label: "🏢 Team: " + role });
+    }
+  }
+  return { staff: staffOpts, teams: teamsOpts };
+}
+
 function findEmployeeName(empId) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var masterSheet = ss.getSheetByName("staff master");
@@ -1739,15 +1767,15 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
     var adhocSheet = ss.getSheetByName("Adhoc_Tasks");
     if (!adhocSheet) {
       adhocSheet = ss.insertSheet("Adhoc_Tasks");
-      adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency", "Step-by-Step SOP", "Training Video URL"]);
+      adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency", "Step-by-Step SOP", "Training Video URL", "Assigned By"]);
     }
     var adhocStatus = (freqClean === "Extra (One Time)") ? "Pending ⏳" : "Permanent Sheet Added ✅";
     if (isAllStaff) {
       for (var a = 0; a < targetsAppended.length; a++) {
-        adhocSheet.appendRow([new Date(), targetsAppended[a], taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl]);
+        adhocSheet.appendRow([new Date(), targetsAppended[a], taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl, "CEO / Admin"]);
       }
     } else {
-      adhocSheet.appendRow([new Date(), cleanName, taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl]);
+      adhocSheet.appendRow([new Date(), cleanName, taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl, "CEO / Admin"]);
     }
   } catch(e) {}
 
@@ -1756,6 +1784,129 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
 
 function assignAdhocTask(assigneeInfo, taskTypeVal, taskDesc, deadline, photoArray) {
   return assignTaskPermanently(assigneeInfo, taskTypeVal, taskDesc, "", deadline, "", "", photoArray, "Normal");
+}
+
+// 📌 STAFF-TO-STAFF ONE-TIME TASK ASSIGNMENT (Allowed for ALL non-Sales-Boy staff)
+function assignOneTimeTaskByStaff(assignerName, assigneeInfo, taskTitle, problemDetail, deadlineStr, photoArray, videoUrl) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var cleanAssigner = String(assignerName || "").trim();
+  if (!cleanAssigner) return { success: false, message: "❌ Assigner identity missing!" };
+
+  var assignerRole = getStaffRoleByName(cleanAssigner);
+  var roleLow = String(assignerRole || "").toLowerCase().trim();
+  if (roleLow === "sales boy" || roleLow === "sales") {
+    return { success: false, message: "❌ Sales Boy role ko task assign karne ki permission nahi hai." };
+  }
+
+  if (!assigneeInfo || assigneeInfo.includes("----")) {
+    return { success: false, message: "❌ Kripya valid staff ya team chunein!" };
+  }
+  var cleanTitle = String(taskTitle || "").trim();
+  if (!cleanTitle) {
+    return { success: false, message: "❌ Kripya task / problem ka title bharein!" };
+  }
+
+  var targetName = String(assigneeInfo).replace("🏢 Team: ", "").replace("👤 ", "").replace("👥 ", "").trim();
+  if (!targetName || targetName.toLowerCase() === "all" || targetName.toLowerCase() === "all staff") {
+    return { success: false, message: "❌ Kripya kisi ek colleague ya specific team ko chunein." };
+  }
+
+  // Save reference problem photos if any
+  var photoUrls = [];
+  if (photoArray && photoArray.length > 0) {
+    try {
+      var folder = getOrCreatePhotoFolder();
+      for (var p = 0; p < photoArray.length; p++) {
+        var pItem = photoArray[p];
+        if (pItem.base64Data && pItem.fileName) {
+          var blob = Utilities.newBlob(Utilities.base64Decode(pItem.base64Data), pItem.mimeType || "image/jpeg", pItem.fileName);
+          var file = folder.createFile(blob);
+          try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e){}
+          photoUrls.push(file.getUrl());
+        }
+      }
+    } catch(e) {}
+  }
+  var photoLinksString = photoUrls.length > 0 ? photoUrls.join(" , ") : "No Photo";
+  var cleanDetail = String(problemDetail || "").trim();
+  var fullDesc = cleanDetail ? (cleanTitle + " - " + cleanDetail) : cleanTitle;
+  var cleanDeadline = (deadlineStr && String(deadlineStr).trim() !== "") ? String(deadlineStr).trim() : "Jald";
+  var finalSop = cleanDetail
+    ? ("1. Problem / Requirement padhein: " + cleanDetail + "\n2. Kaam complete karke clear proof photo click karein.\n3. " + cleanAssigner + " ko confirm karein.")
+    : ("1. Task requirement check karein.\n2. Issue solve karke clear proof photo upload karein.");
+  var finalVideoUrl = (videoUrl && String(videoUrl).trim() !== "") ? String(videoUrl).trim() : "";
+  var assignedByLabel = cleanAssigner + " (" + assignerRole + ")";
+
+  var adhocSheet = ss.getSheetByName("Adhoc_Tasks");
+  if (!adhocSheet) {
+    adhocSheet = ss.insertSheet("Adhoc_Tasks");
+    adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency", "Step-by-Step SOP", "Training Video URL", "Assigned By"]);
+  } else {
+    try {
+      var hCols = Math.max(adhocSheet.getLastColumn(), 10);
+      var hRow = adhocSheet.getRange(1, 1, 1, hCols).getValues()[0];
+      if (!String(hRow[7] || "").trim()) adhocSheet.getRange(1, 8).setValue("Step-by-Step SOP");
+      if (!String(hRow[8] || "").trim()) adhocSheet.getRange(1, 9).setValue("Training Video URL");
+      if (!String(hRow[9] || "").trim()) adhocSheet.getRange(1, 10).setValue("Assigned By");
+    } catch(e) {}
+  }
+
+  adhocSheet.appendRow([
+    new Date(),
+    targetName,
+    fullDesc,
+    cleanDeadline,
+    "Pending ⏳",
+    photoLinksString,
+    "Extra (One Time)",
+    finalSop,
+    finalVideoUrl,
+    assignedByLabel
+  ]);
+
+  return {
+    success: true,
+    message: "✅ One-Time Task '" + cleanTitle + "' safely " + targetName + " ko bhej diya gaya hai! Unke ⚡ One-Time tab me turant dikhega."
+  };
+}
+
+// Fetch One-Time tasks assigned BY this staff member so they can track status
+function getTasksAssignedByStaff(assignerName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName("Adhoc_Tasks");
+  if (!sheet || sheet.getLastRow() <= 1 || !assignerName) return [];
+  var data = sheet.getDataRange().getValues();
+  var cleanMe = String(assignerName).toLowerCase().trim();
+  var tz = Session.getScriptTimeZone();
+  var sent = [];
+
+  for (var i = data.length - 1; i >= 1; i--) {
+    var assignedByRaw = (data[i].length > 9 && data[i][9]) ? String(data[i][9]).trim() : "";
+    if (!assignedByRaw) continue;
+    var assignedByNameOnly = assignedByRaw.replace(/\s*\([^)]*\)\s*$/, "").toLowerCase().trim();
+    if (assignedByNameOnly !== cleanMe && assignedByRaw.toLowerCase().indexOf(cleanMe) === -1) continue;
+
+    var rawDate = data[i][0];
+    var dateStr = "";
+    try {
+      if (rawDate) {
+        var d = new Date(rawDate);
+        dateStr = !isNaN(d.getTime()) ? Utilities.formatDate(d, tz, "dd MMM yyyy, hh:mm a") : String(rawDate).replace(/\s*GMT.*/i, "").trim();
+      }
+    } catch(e) {}
+
+    sent.push({
+      date: dateStr,
+      assignedTo: data[i][1] ? String(data[i][1]).trim() : "",
+      task: data[i][2] ? String(data[i][2]).trim() : "",
+      deadline: data[i][3] ? String(data[i][3]).replace(/\s*GMT.*/i, "").trim() : "Jald",
+      status: data[i][4] ? String(data[i][4]).trim() : "Pending ⏳",
+      photos: data[i][5] ? String(data[i][5]).trim() : "",
+      videoUrl: (data[i].length > 8 && data[i][8]) ? String(data[i][8]).trim() : ""
+    });
+    if (sent.length >= 40) break;
+  }
+  return sent;
 }
 
 // 📌 FETCH ONLY EXTRA (ONE TIME) TASKS FOR EXTRA TASKS TAB
@@ -1812,7 +1963,7 @@ function getAdhocTasksForStaff(staffName) {
       if (taskDesc === "") continue;
 
       var isMatch = false;
-      if (rawAssignee === name || rawAssignee === role || rawAssignee === "all" || rawAssignee === "everyone" || rawAssignee === "all staff") { isMatch = true; }
+      if (rawAssignee === name || rawAssignee === role || rawAssignee.replace("team: ", "").trim() === role || rawAssignee === "all" || rawAssignee === "everyone" || rawAssignee === "all staff") { isMatch = true; }
       else if (rawAssignee !== "" && name !== "") { if (rawAssignee.includes(name) || name.includes(rawAssignee)) isMatch = true; }
 
       if (!isMatch) continue;
@@ -1927,9 +2078,11 @@ function getAdhocTasksForStaff(staffName) {
         rawSop = sopSteps.join("\n");
       }
 
+      var assignedByVal = (data[i].length > 9 && data[i][9]) ? String(data[i][9]).trim() : "";
       tasks.push({
         index: i,
         assignDate: assignDateStr,
+        assignedBy: assignedByVal,
         task: taskTitle,
         subTask: subTaskDetail,
         deadline: cleanDeadline,
@@ -2489,6 +2642,7 @@ function ensureVideoColumnOnAllTaskSheets() {
       if (!String(row1[5] || "").trim()) sh.getRange(1, 6).setValue("Reference Photo");
       if (!String(row1[6] || "").trim()) sh.getRange(1, 7).setValue("Task Frequency");
       if (lastCol < 8 || !String(row1[7] || "").trim()) sh.getRange(1, 8).setValue("Step-by-Step SOP");
+      if (lastCol < 10 || !String(row1[9] || "").trim()) sh.getRange(1, 10).setValue("Assigned By");
       if (!hasVid) {
         var targetCol = 9;
         var hCell = sh.getRange(1, targetCol);
