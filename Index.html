@@ -1603,6 +1603,21 @@
           <div class="banner-badge">Open Guide 📖</div>
         </div>
 
+        <!-- Staff Peer One-Time Task Access Bar (Hidden for Sales Boy) -->
+        <div id="staffGiveTaskBanner" style="display:none; margin-bottom:14px; background:linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border:1.5px solid #93c5fd; border-radius:var(--radius-lg); padding:12px 14px; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <span style="font-size:20px;">🤝</span>
+            <div>
+              <div style="font-size:13px; font-weight:800; color:#1e3a8a;">Koi Problem ya Kaam Hai?</div>
+              <div style="font-size:11px; color:#475569; font-weight:500;">Kisi bhi colleague / team ko sidha <b>One-Time Task</b> assign karein</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" onclick="openStaffOneTimeAssignModal()" style="background:var(--primary); color:#ffffff; border:none; border-radius:var(--radius-md); padding:8px 12px; font-size:12px; font-weight:700; cursor:pointer;">➕ Give One-Time Task</button>
+            <button type="button" onclick="openStaffSentTasksModal()" style="background:#ffffff; color:var(--text-main); border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:8px 10px; font-size:11.5px; font-weight:700; cursor:pointer;">📤 Sent</button>
+          </div>
+        </div>
+
         <!-- Shift Timeline Slot Filter -->
         <div class="timeline-bar-wrapper">
           <div class="timeline-bar-header">
@@ -1991,6 +2006,60 @@
       </div>
     </div>
 
+    <!-- 10. Staff One-Time Task Assign Modal (Only One-Time Tasks, Non-Sales-Boy) -->
+    <div id="staffOneTimeAssignModal" class="modal">
+      <div class="modal-content" style="max-width:440px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="color:var(--text-main); margin:0; font-size:16px;">⚡ Give One-Time Task</h3>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Sirf urgent problem ya ek baar ka kaam assign karein</div>
+          </div>
+          <button onclick="closeStaffOneTimeAssignModal()" class="btn-outline" style="width:28px; height:28px; padding:0; border-radius:50%; font-size:13px;">✕</button>
+        </div>
+
+        <div style="background:#fff7ed; border:1px solid #fed7aa; color:#9a3412; font-size:11.5px; font-weight:700; padding:8px 10px; border-radius:8px; margin-bottom:12px;">
+          🔒 Task Type Locked: Extra (One Time) Only
+        </div>
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">Kisko Task Dena Hai? (Staff / Team Chunein):</label>
+        <select id="staffAssignTargetSelect" style="width:100%; margin-bottom:10px;">
+          <option value="">Loading staff list...</option>
+        </select>
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">Problem / Task Title *:</label>
+        <input type="text" id="staffAssignTitle" placeholder="e.g. Stock mismatch check karo, Tally error solve karo..." style="width:100%; margin-bottom:10px;">
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">Problem Detail / Kya Karna Hai? (Optional):</label>
+        <textarea id="staffAssignDetail" rows="3" placeholder="Poori detail likhein taaki samne wale ko problem clear samajh aaye..." style="width:100%; margin-bottom:10px;"></textarea>
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">Deadline (Optional - Khali chhodenge toh 'Jald'):</label>
+        <input type="datetime-local" id="staffAssignDeadline" style="width:100%; margin-bottom:10px;">
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">Problem Photo / Screenshot (Optional):</label>
+        <input type="file" id="staffAssignPhoto" accept="image/*" multiple style="width:100%; margin-bottom:10px;">
+
+        <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">🎥 YouTube Video Link (Optional):</label>
+        <input type="text" id="staffAssignVideoUrl" placeholder="https://www.youtube.com/watch?v=... ya https://youtu.be/..." style="width:100%; margin-bottom:14px;">
+
+        <button type="button" id="btnSubmitStaffOneTime" onclick="submitStaffOneTimeTask()" class="btn-primary" style="width:100%; padding:12px; font-size:13.5px; font-weight:700;">
+          🚀 Send One-Time Task
+        </button>
+        <p id="staffAssignMsg" style="font-size:12.5px; font-weight:700; text-align:center; margin:10px 0 0 0;"></p>
+      </div>
+    </div>
+
+    <!-- 11. Staff Sent One-Time Tasks Modal -->
+    <div id="staffSentTasksModal" class="modal">
+      <div class="modal-content" style="max-width:460px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:10px; margin-bottom:12px;">
+          <h3 style="color:var(--text-main); margin:0; font-size:16px;">📤 Mere Diye Hue One-Time Tasks</h3>
+          <button onclick="closeStaffSentTasksModal()" class="btn-outline" style="width:28px; height:28px; padding:0; border-radius:50%; font-size:13px;">✕</button>
+        </div>
+        <div id="staffSentTasksContent" style="max-height:60vh; overflow-y:auto;">Loading...</div>
+        <button onclick="closeStaffSentTasksModal()" class="btn-outline" style="width:100%; padding:10px; margin-top:12px;">Close</button>
+      </div>
+    </div>
+
     <script>
 
       var loggedInUser = null;
@@ -2027,6 +2096,171 @@
         }
       };
 
+      function canUserAssignOneTime(role) {
+        var r = String(role || "").toLowerCase().trim();
+        if (!r || r === "sales boy" || r === "sales") return false;
+        return true;
+      }
+
+      var cachedStaffAssignTargets = null;
+
+      function loadStaffAssignDropdown() {
+        var sel = document.getElementById("staffAssignTargetSelect");
+        if (!sel) return;
+        google.script.run.withSuccessHandler(function(data) {
+          cachedStaffAssignTargets = data;
+          sel.innerHTML = '<option value="">-- Colleague ya Team Chunein --</option>';
+          if (data && data.teams && data.teams.length > 0) {
+            var optGroupT = document.createElement("optgroup");
+            optGroupT.label = "🏢 Teams / Departments";
+            data.teams.forEach(function(t) { optGroupT.appendChild(new Option(t.label, t.value)); });
+            sel.appendChild(optGroupT);
+          }
+          if (data && data.staff && data.staff.length > 0) {
+            var optGroupS = document.createElement("optgroup");
+            optGroupS.label = "👤 Individual Staff";
+            data.staff.forEach(function(s) { optGroupS.appendChild(new Option(s.label, s.value)); });
+            sel.appendChild(optGroupS);
+          }
+        }).getStaffListForOneTimeAssign();
+      }
+
+      function updateStaffOneTimeAccessUI(role) {
+        var banner = document.getElementById("staffGiveTaskBanner");
+        if (!banner) return;
+        if (canUserAssignOneTime(role)) {
+          banner.style.display = "flex";
+          loadStaffAssignDropdown();
+        } else {
+          banner.style.display = "none";
+        }
+      }
+
+      function openStaffOneTimeAssignModal() {
+        if (!loggedInUser || !canUserAssignOneTime(loggedInUser.role)) {
+          alert("❌ Sales Boy role ko task assign karne ki permission nahi hai.");
+          return;
+        }
+        var msg = document.getElementById("staffAssignMsg");
+        if (msg) msg.innerText = "";
+        if (!cachedStaffAssignTargets) loadStaffAssignDropdown();
+        document.getElementById("staffOneTimeAssignModal").style.display = "block";
+      }
+
+      function closeStaffOneTimeAssignModal() {
+        document.getElementById("staffOneTimeAssignModal").style.display = "none";
+      }
+
+      function submitStaffOneTimeTask() {
+        if (!loggedInUser || !canUserAssignOneTime(loggedInUser.role)) {
+          alert("❌ Permission denied.");
+          return;
+        }
+        var target = document.getElementById("staffAssignTargetSelect").value;
+        var title = document.getElementById("staffAssignTitle").value.trim();
+        var detail = document.getElementById("staffAssignDetail").value.trim();
+        var rawDead = document.getElementById("staffAssignDeadline").value;
+        var deadlineStr = rawDead ? formatDateTimeLocal(rawDead) : "Jald";
+        var videoUrl = document.getElementById("staffAssignVideoUrl").value.trim();
+        var photoInput = document.getElementById("staffAssignPhoto");
+        var btn = document.getElementById("btnSubmitStaffOneTime");
+        var msgEl = document.getElementById("staffAssignMsg");
+
+        if (!target) { alert("Kripya staff ya team chunein!"); return; }
+        if (!title) { alert("Kripya problem / task ka title likhein!"); return; }
+
+        btn.disabled = true;
+        msgEl.style.color = "var(--text-muted)";
+        msgEl.innerText = "";
+
+        function doSend(photoArray) {
+          btn.innerText = "⏳ Sending One-Time Task...";
+          google.script.run.withSuccessHandler(function(res) {
+            btn.disabled = false;
+            btn.innerText = "🚀 Send One-Time Task";
+            if (res && res.success) {
+              msgEl.style.color = "var(--success)";
+              msgEl.innerText = res.message;
+              document.getElementById("staffAssignTitle").value = "";
+              document.getElementById("staffAssignDetail").value = "";
+              document.getElementById("staffAssignDeadline").value = "";
+              document.getElementById("staffAssignVideoUrl").value = "";
+              if (photoInput) photoInput.value = "";
+              setTimeout(function() {
+                closeStaffOneTimeAssignModal();
+                loadStaffDashboard();
+              }, 1400);
+            } else {
+              msgEl.style.color = "#dc2626";
+              msgEl.innerText = (res && res.message) ? res.message : "Task bhejne me error aaya.";
+            }
+          }).withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.innerText = "🚀 Send One-Time Task";
+            msgEl.style.color = "#dc2626";
+            msgEl.innerText = "⚠️ Error: " + (err.message || err);
+          }).assignOneTimeTaskByStaff(loggedInUser.name, target, title, detail, deadlineStr, photoArray, videoUrl);
+        }
+
+        var files = photoInput ? photoInput.files : [];
+        if (files && files.length > 0) {
+          btn.innerText = "📷 Reading " + files.length + " Photo(s)...";
+          var photoArray = [];
+          var doneCount = 0;
+          for (var i = 0; i < files.length; i++) {
+            (function(file) {
+              var reader = new FileReader();
+              reader.onload = function(e) {
+                photoArray.push({
+                  base64Data: e.target.result.split(",")[1],
+                  mimeType: file.type || "image/jpeg",
+                  fileName: file.name
+                });
+                doneCount++;
+                if (doneCount === files.length) doSend(photoArray);
+              };
+              reader.readAsDataURL(file);
+            })(files[i]);
+          }
+        } else {
+          doSend([]);
+        }
+      }
+
+      function openStaffSentTasksModal() {
+        if (!loggedInUser || !canUserAssignOneTime(loggedInUser.role)) return;
+        var modal = document.getElementById("staffSentTasksModal");
+        var body = document.getElementById("staffSentTasksContent");
+        modal.style.display = "block";
+        body.innerHTML = "<div style='text-align:center; padding:20px; color:var(--text-muted);'>Loading sent tasks...</div>";
+        google.script.run.withSuccessHandler(function(list) {
+          if (!list || list.length === 0) {
+            body.innerHTML = "<div style='text-align:center; padding:24px; color:var(--text-muted);'>Aapne abhi tak kisi ko koi One-Time Task nahi diya hai.</div>";
+            return;
+          }
+          var out = "";
+          for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            var isDone = item.status.indexOf("Uploaded") !== -1 || item.status.indexOf("Completed") !== -1;
+            var badgeBg = isDone ? "#dcfce7" : "#fef3c7";
+            var badgeCol = isDone ? "#166534" : "#92400e";
+            out += "<div style='border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px; margin-bottom:10px; background:#fff;'>";
+            out += "  <div style='display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;'>";
+            out += "    <span style='font-size:12px; font-weight:800; color:var(--primary);'>👤 To: " + item.assignedTo + "</span>";
+            out += "    <span style='font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px; background:" + badgeBg + "; color:" + badgeCol + ";'>" + item.status + "</span>";
+            out += "  </div>";
+            out += "  <div style='font-size:13px; font-weight:600; color:var(--text-main); margin-bottom:4px;'>" + item.task + "</div>";
+            out += "  <div style='font-size:11px; color:var(--text-muted);'>📅 Sent: " + (item.date || "-") + " &bull; ⏰ Deadline: " + (item.deadline || "Jald") + "</div>";
+            out += "</div>";
+          }
+          body.innerHTML = out;
+        }).getTasksAssignedByStaff(loggedInUser.name);
+      }
+
+      function closeStaffSentTasksModal() {
+        document.getElementById("staffSentTasksModal").style.display = "none";
+      }
+
       function loginUser() {
         var id = document.getElementById("empId").value.trim();
         var pass = document.getElementById("empPass").value.trim();
@@ -2055,6 +2289,7 @@
               var bannerTitleEl = document.getElementById("onboardBannerTitle");
               if (bannerTitleEl) bannerTitleEl.innerText = "Day-1 Role Blueprint: " + res.role;
               applyScorecardUI(res.scores);
+              updateStaffOneTimeAccessUI(res.role);
 
               if(roleClean === "store manager" || roleClean === "mis" || roleClean === "accountant" || roleClean === "crm" || roleClean === "smm" || roleClean === "manager") {
                 if(!document.getElementById("orderTabBtn")) {
@@ -2113,6 +2348,9 @@
         if (navTabs) navTabs.classList.remove("has-5-tabs");
         var noticeBanner = document.getElementById("adhocNoticeBanner");
         if (noticeBanner) noticeBanner.style.display = "none";
+        var giveBanner = document.getElementById("staffGiveTaskBanner");
+        if (giveBanner) giveBanner.style.display = "none";
+        cachedStaffAssignTargets = null;
         document.getElementById("adminPortal").classList.add("hidden");
         document.getElementById("staffPortal").classList.add("hidden");
         document.getElementById("loginScreen").classList.remove("hidden");
@@ -3143,11 +3381,16 @@ function renderStaffContent() {
         var noticeBanner = document.getElementById("adhocNoticeBanner");
         if (noticeBanner) {
           if (adhocPending > 0 && currentActiveTab !== 'Adhoc') {
+            var pendingAdhocs = extraTasks.filter(function(e){ return !e.status.includes("Uploaded") && !e.status.includes("Completed") && !e.status.includes("Skipped"); });
+            var firstSender = (pendingAdhocs[0] && pendingAdhocs[0].assignedBy) ? pendingAdhocs[0].assignedBy : "CEO";
+            var bannerHeadline = (adhocPending === 1 && firstSender !== "CEO" && firstSender.indexOf("CEO") === -1)
+              ? (firstSender + " ne aapko 1 One-Time Task assign kiya hai!")
+              : ("Aapko " + adhocPending + " One-Time Task assign hue hain!");
             noticeBanner.style.display = "flex";
             noticeBanner.innerHTML = '<div style="display:flex; align-items:center; gap:10px;">' +
               '<span style="font-size:22px; line-height:1;">⚠️</span>' +
               '<div>' +
-                '<div style="font-size:13px; font-weight:800; color:#9a3412; margin-bottom:2px;">CEO ne aapko ' + adhocPending + ' One-Time Task assign kiya hai!</div>' +
+                '<div style="font-size:13px; font-weight:800; color:#9a3412; margin-bottom:2px;">' + bannerHeadline + '</div>' +
                 '<div style="font-size:11.5px; font-weight:600; color:#c2410c;">Inhe complete karna zaroori hai. Yahan tap karke open karein ➔</div>' +
               '</div>' +
             '</div>' +
@@ -3249,8 +3492,16 @@ function renderStaffContent() {
           html += "</div>";
         } 
         else if (currentActiveTab === 'Adhoc') {
+          var canPeerAssign = loggedInUser && canUserAssignOneTime(loggedInUser.role);
+          if (canPeerAssign) {
+            html += "<div style='display:flex; gap:8px; margin-bottom:12px;'>";
+            html += "  <button type='button' onclick='openStaffOneTimeAssignModal()' class='btn-primary' style='flex:1; padding:10px; font-size:12.5px; font-weight:700;'>➕ Give One-Time Task to Colleague</button>";
+            html += "  <button type='button' onclick='openStaffSentTasksModal()' class='btn-outline' style='padding:10px 14px; font-size:12px; font-weight:700;'>📤 Sent Tasks</button>";
+            html += "</div>";
+          }
           if(extraTasks.length === 0) {
-            area.innerHTML = "<div class='card' style='text-align:center; color:var(--text-muted); padding:30px;'><div style='font-size:24px; margin-bottom:8px;'>🎉</div>Koi extra task nahi hai!</div>";
+            html += "<div class='card' style='text-align:center; color:var(--text-muted); padding:30px;'><div style='font-size:24px; margin-bottom:8px;'>🎉</div>Abhi aapko koi One-Time task nahi mila hai!</div>";
+            area.innerHTML = html;
             updateLiveTimers();
             return;
           }
@@ -3285,6 +3536,9 @@ function renderStaffContent() {
             }
             html += "</div>";
 
+            if (t.assignedBy && t.assignedBy.trim() !== '') {
+              html += "<div style='margin:6px 0 4px 0;'><span style='display:inline-block; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-size:11px; font-weight:700; padding:3px 10px; border-radius:12px;'>🤝 Assigned By: " + t.assignedBy + "</span></div>";
+            }
             if (t.subTask && t.subTask.trim() !== '' && t.subTask.trim().toLowerCase() !== t.task.trim().toLowerCase()) {
               html += "<div style='margin:6px 0 8px 0; font-size:13px; color:var(--text-body); background:var(--bg-subtle); padding:8px 12px; border-radius:6px; border-left:3px solid var(--primary);'><b>📝 Instruction / Detail:</b> " + t.subTask + "</div>";
             }
