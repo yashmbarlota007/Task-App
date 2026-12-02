@@ -10,6 +10,10 @@ function doGet(e) {
       shubham: sdata
     })).setMimeType(ContentService.MimeType.JSON);
   }
+  if (e && e.parameter && e.parameter.api === 'ensure_video_cols') {
+    var report = ensureVideoColumnOnAllTaskSheets();
+    return ContentService.createTextOutput(JSON.stringify(report)).setMimeType(ContentService.MimeType.JSON);
+  }
   var template = HtmlService.createTemplateFromFile('Index');
   var empId = (e && e.parameter && e.parameter.empId) ? e.parameter.empId : "";
   var role = (e && e.parameter && e.parameter.role) ? e.parameter.role : "";
@@ -707,6 +711,7 @@ function getTasksForRole(role, staffName) {
     
     // Check if it's the Modern 14-Column table or Legacy format
     var h0 = data[0].map(function(h) { return String(h || '').toLowerCase().trim(); });
+    var headerRowIdx = 0;
     var isModernTable = h0.some(function(h) {
       return h.includes('frequency') || h === 'type' || (h.includes('task') && !h.includes('daily'));
     });
@@ -715,18 +720,23 @@ function getTasksForRole(role, staffName) {
       var h1 = data[1].map(function(h) { return String(h || '').toLowerCase().trim(); });
       if (h1.some(function(h) { return h.includes('frequency') || h === 'type' || h.includes('sop'); })) {
         isModernTable = true;
+        headerRowIdx = 1;
       }
     }
 
     if (isModernTable) {
       // A. MODERN 14-COLUMN FORMAT PARSING
+      var activeHeaders = (headerRowIdx === 1)
+        ? data[1].map(function(h) { return String(h || '').toLowerCase().trim(); })
+        : h0;
+
       var colMap = {
         type: -1, task: -1, subTask: -1, deadline: -1, timeSlot: -1, points: -1,
         sop: -1, goodSample: -1, goodPhoto: -1, badSample: -1, badPhoto: -1,
         troubleshoot: -1, refPhoto: -1, video: -1
       };
 
-      h0.forEach(function(h, idx) {
+      activeHeaders.forEach(function(h, idx) {
         if (h.includes('freq') || h === 'type') colMap.type = idx;
         else if (h.includes('subtask') || h.includes('sub task') || h === 'item') colMap.subTask = idx;
         else if (h.includes('task') && colMap.task === -1) colMap.task = idx;
@@ -740,7 +750,7 @@ function getTasksForRole(role, staffName) {
         else if (h.includes('bad') || h.includes('mistake') || h.includes('rejected')) colMap.badSample = idx;
         else if (h.includes('trouble') || h.includes('help') || h.includes('faq')) colMap.troubleshoot = idx;
         else if (h.includes('ref') || h.includes('doc') || h.includes('form')) colMap.refPhoto = idx;
-        else if (h.includes('video') || h.includes('vid') || h.includes('youtube')) colMap.video = idx;
+        else if (h.includes('video') || h.includes('youtube') || h.includes('tutorial') || h === 'yt' || (h.includes('vid') && !h.includes('provid'))) colMap.video = idx;
       });
 
       if (colMap.task === -1) colMap.task = 1;
@@ -751,7 +761,7 @@ function getTasksForRole(role, staffName) {
       var lastTask = "";
       var lastType = "Daily";
 
-      for (var r = 1; r < data.length; r++) {
+      for (var r = headerRowIdx + 1; r < data.length; r++) {
         var row = data[r];
         var rawType = colMap.type !== -1 && row[colMap.type] ? String(row[colMap.type]).trim() : "";
         var rawTask = colMap.task !== -1 && row[colMap.task] ? String(row[colMap.task]).trim() : "";
@@ -791,6 +801,12 @@ function getTasksForRole(role, staffName) {
         var rawTrouble = colMap.troubleshoot !== -1 && row[colMap.troubleshoot] ? String(row[colMap.troubleshoot]).trim() : "";
         var rawRef = colMap.refPhoto !== -1 && row[colMap.refPhoto] ? String(row[colMap.refPhoto]).trim() : "";
         var rawVideo = colMap.video !== -1 && row[colMap.video] ? String(row[colMap.video]).trim() : "";
+        if (colMap.video !== -1 && rawVideo !== "" && rawVideo.indexOf("http") === -1) {
+          try {
+            var rtLink = sheet.getRange(r + 1, colMap.video + 1).getRichTextValue().getLinkUrl();
+            if (rtLink) rawVideo = rtLink.trim();
+          } catch(rtErr) {}
+        }
 
         // Fallback to smart role defaults if specific cell is empty
         var smartMeta = getSmartRoleDefaults(roleClean, curTask, rawSub);
@@ -824,6 +840,15 @@ function getTasksForRole(role, staffName) {
       }
     } else {
       // B. LEGACY 15-COLUMN FORMAT PARSING
+      var extraLegacyVidCol = -1;
+      for (var lhc = 15; lhc < h0.length; lhc++) {
+        var lh = h0[lhc];
+        var lh2 = (data.length > 1 && data[1][lhc]) ? String(data[1][lhc]).toLowerCase().trim() : "";
+        if (lh.includes('video') || lh.includes('youtube') || lh2.includes('video') || lh2.includes('youtube')) {
+          extraLegacyVidCol = lhc;
+          break;
+        }
+      }
       var lastDailyTask = "", lastDailyDeadline = "", lastDailySop = "", lastDailyVideo = "";
       var lastWeeklyTask = "", lastWeeklyDeadline = "", lastWeeklySop = "", lastWeeklyVideo = "";
       var lastMonthlyTask = "", lastMonthlyDeadline = "", lastMonthlySop = "", lastMonthlyVideo = "";
@@ -834,6 +859,7 @@ function getTasksForRole(role, staffName) {
         var dDead = formatTimeFriendly(data[i][2]);
         var dSop = data[i][3] ? data[i][3].toString().trim() : "";
         var dVid = data[i][4] ? data[i][4].toString().trim() : "";
+        if (!dVid && extraLegacyVidCol !== -1 && data[i][extraLegacyVidCol]) dVid = String(data[i][extraLegacyVidCol]).trim();
         if (dTask !== "") { lastDailyTask = dTask; if(dDead) lastDailyDeadline = dDead; if(dSop) lastDailySop = dSop; if(dVid) lastDailyVideo = dVid; }
         if (dSub !== "" || (dTask !== "" && dSub === "")) {
           var curT = dTask !== "" ? dTask : lastDailyTask;
@@ -864,6 +890,7 @@ function getTasksForRole(role, staffName) {
         var wDead = formatTimeFriendly(data[i][7]);
         var wSop = data[i][8] ? data[i][8].toString().trim() : "";
         var wVid = data[i][9] ? data[i][9].toString().trim() : "";
+        if (!wVid && extraLegacyVidCol !== -1 && data[i][extraLegacyVidCol]) wVid = String(data[i][extraLegacyVidCol]).trim();
         if (wTask !== "") { lastWeeklyTask = wTask; if(wDead) lastWeeklyDeadline = wDead; if(wSop) lastWeeklySop = wSop; if(wVid) lastWeeklyVideo = wVid; }
         if (wSub !== "" || (wTask !== "" && wSub === "")) {
           var curWT = wTask !== "" ? wTask : lastWeeklyTask;
@@ -894,6 +921,7 @@ function getTasksForRole(role, staffName) {
         var mDead = formatTimeFriendly(data[i][12]);
         var mSop = data[i][13] ? data[i][13].toString().trim() : "";
         var mVid = data[i][14] ? data[i][14].toString().trim() : "";
+        if (!mVid && extraLegacyVidCol !== -1 && data[i][extraLegacyVidCol]) mVid = String(data[i][extraLegacyVidCol]).trim();
         if (mTask !== "") { lastMonthlyTask = mTask; if(mDead) lastMonthlyDeadline = mDead; if(mSop) lastMonthlySop = mSop; if(mVid) lastMonthlyVideo = mVid; }
         if (mSub !== "" || (mTask !== "" && mSub === "")) {
           var curMT = mTask !== "" ? mTask : lastMonthlyTask;
@@ -960,6 +988,13 @@ function getTasksForRole(role, staffName) {
   var adhocSheet = ss.getSheetByName("Adhoc_Tasks");
   if (adhocSheet && adhocSheet.getLastRow() > 1) {
     var aData = adhocSheet.getDataRange().getValues();
+    var aHeaders = aData[0].map(function(h) { return String(h || "").toLowerCase().trim(); });
+    var aSopCol = 7;
+    var aVidCol = 8;
+    for (var ah = 0; ah < aHeaders.length; ah++) {
+      if (aHeaders[ah].includes("sop") || aHeaders[ah].includes("step")) aSopCol = ah;
+      if (aHeaders[ah].includes("video") || aHeaders[ah].includes("youtube")) aVidCol = ah;
+    }
     var sClean = staffName ? staffName.toString().trim().toLowerCase() : "";
     // 🔻 DESCENDING ORDER: Merge newest assigned tasks first
     for (var a = aData.length - 1; a >= 1; a--) {
@@ -969,6 +1004,8 @@ function getTasksForRole(role, staffName) {
       var aStatus = aData[a][4] ? aData[a][4].toString().trim() : "";
       var aPhotos = aData[a][5] ? aData[a][5].toString().trim() : "";
       var aFreq = aData[a][6] ? aData[a][6].toString().trim() : "Extra (One Time)";
+      var aSopRaw = (aSopCol < aData[a].length && aData[a][aSopCol]) ? aData[a][aSopCol].toString().trim() : "";
+      var aVidRaw = (aVidCol < aData[a].length && aData[a][aVidCol]) ? aData[a][aVidCol].toString().trim() : "";
 
       if (aDesc === "") continue;
 
@@ -987,15 +1024,16 @@ function getTasksForRole(role, staffName) {
 
       if (fType !== "") {
         var metaA = getSmartRoleDefaults(roleClean, aDesc, aFreq);
+        var aSteps = aSopRaw ? aSopRaw.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean) : metaA.sopSteps;
         taskList.unshift({
           type: fType,
           task: "[Assigned] " + aDesc,
           subTask: aFreq,
           deadline: aDead || "N/A",
           timeSlot: getTimeSlotFromDeadline(aDead),
-          sop: metaA.sopSteps.join("\n"),
-          sopVideo: "",
-          sopSteps: metaA.sopSteps,
+          sop: aSopRaw || metaA.sopSteps.join("\n"),
+          sopVideo: aVidRaw,
+          sopSteps: aSteps,
           goodSample: metaA.goodSample,
           goodPhoto: "",
           badSample: metaA.badSample,
@@ -1586,7 +1624,7 @@ function getOrCreatePhotoFolder() {
 // 📌 CEO TASK ASSIGNMENT: PERMANENT GOOGLE SHEET SCHEDULE WRITER
 // Writes Daily, Weekly & Monthly tasks permanently to the staff's 14-col sheet
 // =====================================================================
-function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, deadlineStr, timeSlot, sopText, photoArray, priority) {
+function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, deadlineStr, timeSlot, sopText, photoArray, priority, videoUrl) {
   if (!assigneeInfo || assigneeInfo.includes("----")) return "Error: Kripya valid staff ya team chunein!";
   if (!taskName || taskName.trim() === "") return "Error: Kripya task ka naam bharein!";
 
@@ -1624,6 +1662,7 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
   var smartDefaults = getSmartRoleDefaults(isTeam ? cleanName : getStaffRoleByName(cleanName), taskName, subTask);
   var finalSop = (sopText && sopText.trim() !== "") ? sopText.trim() : smartDefaults.sopSteps.join("\n");
   var finalSlot = (timeSlot && timeSlot.trim() !== "") ? timeSlot.trim() : getTimeSlotFromDeadline(deadlineStr);
+  var finalVideoUrl = (videoUrl && String(videoUrl).trim() !== "") ? String(videoUrl).trim() : "";
 
   var newRow = [
     freqClean,                                                    // 1. Frequency (Daily, Weekly, Monthly)
@@ -1639,7 +1678,7 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
     "",                                                           // 11. Bad Photo URL
     smartDefaults.troubleshoot || "Agar koi issue ya discrepancy aaye toh supervisor ya CEO ko report karein.", // 12. Troubleshoot
     photoLinksString,                                             // 13. Reference Form Photo URL
-    ""                                                            // 14. Training Video URL
+    finalVideoUrl                                                 // 14. Training Video URL
   ];
 
   function appendToTargetSheet(sheetName, roleForHeaders) {
@@ -1700,15 +1739,15 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
     var adhocSheet = ss.getSheetByName("Adhoc_Tasks");
     if (!adhocSheet) {
       adhocSheet = ss.insertSheet("Adhoc_Tasks");
-      adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency"]);
+      adhocSheet.appendRow(["Assign Date", "Staff Name", "Task Description", "Deadline", "Status", "Reference Photo", "Task Frequency", "Step-by-Step SOP", "Training Video URL"]);
     }
     var adhocStatus = (freqClean === "Extra (One Time)") ? "Pending ⏳" : "Permanent Sheet Added ✅";
     if (isAllStaff) {
       for (var a = 0; a < targetsAppended.length; a++) {
-        adhocSheet.appendRow([new Date(), targetsAppended[a], taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop]);
+        adhocSheet.appendRow([new Date(), targetsAppended[a], taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl]);
       }
     } else {
-      adhocSheet.appendRow([new Date(), cleanName, taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop]);
+      adhocSheet.appendRow([new Date(), cleanName, taskName + (subTask ? " - " + subTask : ""), deadlineStr, adhocStatus, photoLinksString, freqClean, finalSop, finalVideoUrl]);
     }
   } catch(e) {}
 
@@ -1753,6 +1792,11 @@ function getAdhocTasksForStaff(staffName) {
   var sheet = ss.getSheetByName("Adhoc_Tasks");
   if (sheet && sheet.getLastRow() > 1) {
     var data = sheet.getDataRange().getValues();
+    var adhocHeaders = data[0].map(function(h) { return String(h || "").toLowerCase().trim(); });
+    var adhocVidCol = 8;
+    for (var av = 0; av < adhocHeaders.length; av++) {
+      if (adhocHeaders[av].includes("video") || adhocHeaders[av].includes("youtube")) { adhocVidCol = av; break; }
+    }
     for (var i = data.length - 1; i >= 1; i--) {
       var rawAssignDate = data[i][0];
       var rawAssignee = String(data[i][1] || "").toLowerCase().trim();
@@ -1821,13 +1865,25 @@ function getAdhocTasksForStaff(staffName) {
       }
 
       var rawSop = data[i][7] ? String(data[i][7]).trim() : "";
+      var rawVideo = (adhocVidCol !== -1 && adhocVidCol < data[i].length && data[i][adhocVidCol]) ? String(data[i][adhocVidCol]).trim() : "";
+      if (rawVideo !== "" && rawVideo.indexOf("http") === -1 && adhocVidCol !== -1) {
+        try {
+          var rtAdhocVid = sheet.getRange(i + 1, adhocVidCol + 1).getRichTextValue().getLinkUrl();
+          if (rtAdhocVid) rawVideo = rtAdhocVid.trim();
+        } catch(e) {}
+      }
       
-      // If Adhoc_Tasks has empty SOP or generic fallback, cross-check personal staff sheet
-      if (!rawSop || rawSop.indexOf("Task ki di gayi deadline") !== -1) {
+      // Cross-check personal staff sheet for SOP & Video URL if missing in Adhoc_Tasks
+      if (!rawSop || rawSop.indexOf("Task ki di gayi deadline") !== -1 || !rawVideo) {
         try {
           var checkSh = ss.getSheetByName(staffName);
           if (checkSh && checkSh.getLastRow() >= 2) {
             var cData = checkSh.getDataRange().getValues();
+            var cVidIdx = 13;
+            var cHead = cData[0].map(function(h) { return String(h || "").toLowerCase().trim(); });
+            for (var ch = 0; ch < cHead.length; ch++) {
+              if (cHead[ch].includes("video") || cHead[ch].includes("youtube")) { cVidIdx = ch; break; }
+            }
             var normDesc = taskDesc.toLowerCase().replace(/[^a-z0-9]/g, "");
             var normTitle = taskTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -1835,6 +1891,7 @@ function getAdhocTasksForStaff(staffName) {
               var cTaskRaw = String(cData[cr][1] || "").trim();
               var cSubRaw = String(cData[cr][2] || "").trim();
               var cSop = String(cData[cr][6] || "").trim();
+              var cVid = (cVidIdx < cData[cr].length && cData[cr][cVidIdx]) ? String(cData[cr][cVidIdx]).trim() : "";
 
               var normCTask = cTaskRaw.toLowerCase().replace(/[^a-z0-9]/g, "");
               var normCSub = cSubRaw.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1847,13 +1904,14 @@ function getAdhocTasksForStaff(staffName) {
               else if (normTitle && (normCTask.indexOf(normTitle) !== -1 || normCombo.indexOf(normTitle) !== -1)) isSheetRowMatch = true;
 
               if (isSheetRowMatch) {
-                if (cSop && cSop.indexOf("Task ki di gayi deadline") === -1) {
+                if ((!rawSop || rawSop.indexOf("Task ki di gayi deadline") !== -1) && cSop && cSop.indexOf("Task ki di gayi deadline") === -1) {
                   rawSop = cSop;
                   if (!subTaskDetail && cSubRaw && normCSub !== normCTask) {
                     subTaskDetail = cSubRaw;
                   }
-                  break;
                 }
+                if (!rawVideo && cVid) rawVideo = cVid;
+                if (rawSop && rawVideo) break;
               }
             }
           }
@@ -1878,7 +1936,9 @@ function getAdhocTasksForStaff(staffName) {
         status: status,
         refPhoto: refPhoto,
         sop: rawSop,
+        sopVideo: rawVideo,
         sopSteps: sopSteps,
+        sourceSheet: "Adhoc_Tasks",
         isCompleted: isDone
       });
     }
@@ -1889,6 +1949,11 @@ function getAdhocTasksForStaff(staffName) {
     var pSheet = ss.getSheetByName(staffName);
     if (pSheet && pSheet.getLastRow() >= 2) {
       var pData = pSheet.getDataRange().getValues();
+      var pHeaders = pData[0].map(function(h) { return String(h || "").toLowerCase().trim(); });
+      var pVidCol = 13;
+      for (var pv = 0; pv < pHeaders.length; pv++) {
+        if (pHeaders[pv].includes("video") || pHeaders[pv].includes("youtube")) { pVidCol = pv; break; }
+      }
       for (var r = 1; r < pData.length; r++) {
         var rFreq = String(pData[r][0] || "").toLowerCase().trim();
         if (rFreq.includes("extra") || rFreq.includes("one time") || rFreq.includes("adhoc")) {
@@ -1912,6 +1977,13 @@ function getAdhocTasksForStaff(staffName) {
               pSteps = pM.sopSteps || [];
               pRaw = pSteps.join("\n");
             }
+            var pVideo = (pVidCol < pData[r].length && pData[r][pVidCol]) ? String(pData[r][pVidCol]).trim() : "";
+            if (pVideo !== "" && pVideo.indexOf("http") === -1) {
+              try {
+                var rtPVid = pSheet.getRange(r + 1, pVidCol + 1).getRichTextValue().getLinkUrl();
+                if (rtPVid) pVideo = rtPVid.trim();
+              } catch(e) {}
+            }
             var subDetail = (sI && sI.toLowerCase() !== tN.toLowerCase()) ? sI : "";
             tasks.push({
               index: -(r + 1),
@@ -1922,7 +1994,9 @@ function getAdhocTasksForStaff(staffName) {
               status: isPDone ? (completedMap[itmKey] || "Uploaded ✅") : "Pending ⏳",
               refPhoto: rP,
               sop: pRaw,
+              sopVideo: pVideo,
               sopSteps: pSteps,
+              sourceSheet: staffName,
               isCompleted: isPDone
             });
           }
@@ -2344,6 +2418,7 @@ function onOpen() {
     SpreadsheetApp.getUi()
       .createMenu("🚀 Task App Control")
       .addItem("📋 Setup / Refresh All Staff Task Sheets", "setupAllStaffTaskSheets")
+      .addItem("🎥 Add / Verify Video URL Column on All Sheets", "ensureVideoColumnOnAllTaskSheets")
       .addToUi();
   } catch(e) {}
 }
@@ -2362,7 +2437,123 @@ function setupAllStaffTaskSheets() {
       count++;
     }
   }
+  ensureVideoColumnOnAllTaskSheets();
   return count + " staff sheets setup / verified successfully!";
+}
+
+// Safely ensure every staff/role task sheet & Adhoc_Tasks has a 'Training Video URL' column (Purely additive)
+function ensureVideoColumnOnAllTaskSheets() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var allSheets = ss.getSheets();
+
+  // Build set of known staff names & roles from staff master
+  var staffOrRoleSet = {};
+  var master = ss.getSheetByName("staff master");
+  if (master && master.getLastRow() > 1) {
+    var mData = master.getDataRange().getValues();
+    for (var m = 1; m < mData.length; m++) {
+      var sName = mData[m][1] ? mData[m][1].toString().trim().toLowerCase() : "";
+      var sRole = mData[m][5] ? mData[m][5].toString().trim().toLowerCase() : (mData[m][4] ? mData[m][4].toString().trim().toLowerCase() : "");
+      if (sName) staffOrRoleSet[sName] = true;
+      if (sRole) staffOrRoleSet[sRole] = true;
+    }
+  }
+  ["accountant", "sales boy", "sales", "mis", "crm", "store manager", "smm", "sheet3"].forEach(function(r) {
+    staffOrRoleSet[r] = true;
+  });
+
+  var systemSheets = {
+    "password": true, "staff master": true, "task_submissions": true,
+    "shift_handovers": true, "attendance": true, "orders": true,
+    "order_logs": true, "crm": true, "help_tickets": true
+  };
+
+  var results = [];
+
+  for (var s = 0; s < allSheets.length; s++) {
+    var sh = allSheets[s];
+    var shName = sh.getName();
+    var shLow = shName.toLowerCase().trim();
+
+    if (systemSheets[shLow]) continue;
+
+    if (shLow === "adhoc_tasks") {
+      var lastCol = Math.max(sh.getLastColumn(), 7);
+      var row1 = sh.getRange(1, 1, 1, lastCol).getValues()[0];
+      var hasVid = false;
+      for (var c = 0; c < row1.length; c++) {
+        var h = String(row1[c] || "").toLowerCase().trim();
+        if (h.includes("video") || h.includes("youtube")) { hasVid = true; break; }
+      }
+      // Cleanly ensure missing headers for cols 6-9 without altering any data rows
+      if (!String(row1[5] || "").trim()) sh.getRange(1, 6).setValue("Reference Photo");
+      if (!String(row1[6] || "").trim()) sh.getRange(1, 7).setValue("Task Frequency");
+      if (lastCol < 8 || !String(row1[7] || "").trim()) sh.getRange(1, 8).setValue("Step-by-Step SOP");
+      if (!hasVid) {
+        var targetCol = 9;
+        var hCell = sh.getRange(1, targetCol);
+        hCell.setValue("Training Video URL")
+             .setBackground("#1f6feb")
+             .setFontColor("#ffffff")
+             .setFontWeight("bold")
+             .setHorizontalAlignment("center");
+        try { sh.setColumnWidth(targetCol, 240); } catch(e) {}
+        results.push({ sheet: shName, action: "added Training Video URL at col " + targetCol });
+      } else {
+        results.push({ sheet: shName, action: "already has video column" });
+      }
+      continue;
+    }
+
+    var lastRow = sh.getLastRow();
+    var lastCol = sh.getLastColumn();
+    if (lastCol === 0) continue;
+
+    var checkRows = Math.min(lastRow || 1, 2);
+    var headerGrid = sh.getRange(1, 1, checkRows, lastCol).getValues();
+    var isTaskSheet = !!staffOrRoleSet[shLow];
+    if (!isTaskSheet) {
+      for (var hr = 0; hr < headerGrid.length; hr++) {
+        if (headerGrid[hr].some(function(v) {
+          var sVal = String(v || "").toLowerCase().trim();
+          return sVal.includes("frequency") || sVal.includes("task name") || sVal.includes("subtask") || sVal.includes("daily");
+        })) {
+          isTaskSheet = true;
+          break;
+        }
+      }
+    }
+
+    if (!isTaskSheet) continue;
+
+    var alreadyHasVid = false;
+    for (var hr = 0; hr < headerGrid.length; hr++) {
+      for (var hc = 0; hc < headerGrid[hr].length; hc++) {
+        var cellLow = String(headerGrid[hr][hc] || "").toLowerCase().trim();
+        if (cellLow.includes("video") || cellLow.includes("youtube") || cellLow.includes("tutorial") || cellLow === "yt") {
+          alreadyHasVid = true;
+          break;
+        }
+      }
+      if (alreadyHasVid) break;
+    }
+
+    if (!alreadyHasVid) {
+      var newCol = lastCol + 1;
+      var cell = sh.getRange(1, newCol);
+      cell.setValue("Training Video URL")
+          .setBackground("#1f6feb")
+          .setFontColor("#ffffff")
+          .setFontWeight("bold")
+          .setHorizontalAlignment("center");
+      try { sh.setColumnWidth(newCol, 240); } catch(e) {}
+      results.push({ sheet: shName, action: "added Training Video URL at col " + newCol });
+    } else {
+      results.push({ sheet: shName, action: "already has video column" });
+    }
+  }
+
+  return { success: true, sheetsProcessed: results };
 }
 
 
