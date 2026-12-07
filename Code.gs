@@ -1725,12 +1725,14 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
   var isTeam = assigneeInfo.includes("🏢 Team: ");
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // 1. Save reference photos to Drive if any (uses local DriveApp or Task-App Drive relay fallback)
+  // 1. Save reference photos to Drive if any (uses pre-uploaded URL, local DriveApp, or Task-App Drive relay)
   var photoUrls = [];
   if (photoArray && photoArray.length > 0) {
     for (var p = 0; p < photoArray.length; p++) {
       var pItem = photoArray[p];
-      if (pItem && pItem.base64Data && pItem.fileName) {
+      if (pItem && pItem.url && String(pItem.url).indexOf("http") === 0) {
+        photoUrls.push(String(pItem.url).trim());
+      } else if (pItem && pItem.base64Data && pItem.fileName) {
         var savedUrl = savePhotoToDriveSafe(pItem.base64Data, pItem.mimeType || "image/jpeg", pItem.fileName);
         if (savedUrl) photoUrls.push(savedUrl);
       }
@@ -1875,7 +1877,9 @@ function assignOneTimeTaskByStaff(assignerName, assigneeInfo, taskTitle, problem
   if (photoArray && photoArray.length > 0) {
     for (var p = 0; p < photoArray.length; p++) {
       var pItem = photoArray[p];
-      if (pItem && pItem.base64Data && pItem.fileName) {
+      if (pItem && pItem.url && String(pItem.url).indexOf("http") === 0) {
+        photoUrls.push(String(pItem.url).trim());
+      } else if (pItem && pItem.base64Data && pItem.fileName) {
         var savedUrl = savePhotoToDriveSafe(pItem.base64Data, pItem.mimeType || "image/jpeg", pItem.fileName);
         if (savedUrl) photoUrls.push(savedUrl);
       }
@@ -2498,7 +2502,10 @@ function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadl
   }
 
   if (base64Data && fileName && actionType !== "Skip" && actionType !== "Complete") {
-    var uploadedProofUrl = savePhotoToDriveSafe(base64Data, mimeType, fileName);
+    var rawStr = String(base64Data);
+    var uploadedProofUrl = (rawStr.indexOf("PREUPLOADED_URL:") === 0)
+      ? rawStr.replace("PREUPLOADED_URL:", "").trim()
+      : savePhotoToDriveSafe(base64Data, mimeType, fileName);
     if (uploadedProofUrl) {
       fileUrl = uploadedProofUrl;
       hyperlinkFormula = '=HYPERLINK("' + fileUrl + '", "📷 View Photo")';
