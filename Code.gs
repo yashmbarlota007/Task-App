@@ -28,6 +28,31 @@ function doGet(e) {
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
 
+// Endpoint used by Master App Bridge when uploading Drive photos reliably
+function doPost(e) {
+  try {
+    var payload = JSON.parse(e.postData.contents);
+    if (payload.action === 'uploadPhotoToDrive') {
+      var resUrl = savePhotoLocallyToDrive(payload.base64Data, payload.mimeType, payload.fileName);
+      return ContentService.createTextOutput(JSON.stringify({ success: true, url: resUrl }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    if (payload.action === 'deleteDriveFileByUrl') {
+      var m = String(payload.url || "").match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (m && m[1]) {
+        DriveApp.getFileById(m[1]).setTrashed(true);
+      }
+      return ContentService.createTextOutput(JSON.stringify({ success: true }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ success: false, message: 'Unknown POST action' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch(err) {
+    return ContentService.createTextOutput(JSON.stringify({ success: false, message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
 function verifyLogin(empId, password) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var passSheet = ss.getSheetByName("password");
@@ -1646,6 +1671,46 @@ function getOrCreatePhotoFolder() {
   return DriveApp.createFolder(folderName);
 }
 
+function savePhotoLocallyToDrive(base64Data, mimeType, fileName) {
+  if (!base64Data || !fileName) throw new Error("Missing photo data");
+  var folder = getOrCreatePhotoFolder();
+  var cleanB64 = String(base64Data).replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+  var blob = Utilities.newBlob(Utilities.base64Decode(cleanB64), mimeType || "image/jpeg", fileName);
+  var file = folder.createFile(blob);
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e) {}
+  return file.getUrl();
+}
+
+var DRIVE_RELAY_WEBAPP_URL = "https://script.google.com/macros/s/AKfycbxp8swIa2WzUe2FbRcskp80QCF6Y76pEIYAVqUDT8HQ8lZ-j668ogyKX74Y06QMJFnZ/exec";
+
+function savePhotoToDriveSafe(base64Data, mimeType, fileName) {
+  if (!base64Data || !fileName) return "";
+  try {
+    return savePhotoLocallyToDrive(base64Data, mimeType, fileName);
+  } catch (localErr) {
+    // Fallback relay to Drive-authorized Task-App Web App when Master Bridge lacks Drive OAuth scope
+    try {
+      var resp = UrlFetchApp.fetch(DRIVE_RELAY_WEBAPP_URL, {
+        method: "post",
+        contentType: "text/plain;charset=utf-8",
+        payload: JSON.stringify({
+          action: "uploadPhotoToDrive",
+          base64Data: base64Data,
+          mimeType: mimeType || "image/jpeg",
+          fileName: fileName
+        }),
+        muteHttpExceptions: true
+      });
+      var txt = resp.getContentText();
+      var parsed = JSON.parse(txt);
+      if (parsed && parsed.success && parsed.url) {
+        return parsed.url;
+      }
+    } catch (relayErr) {}
+    return "";
+  }
+}
+
 // 📌 ASSIGN TASK WITH MULTIPLE PHOTOS & SEAMLESS DAILY/WEEKLY/MONTHLY/EXTRA SUPPORT
 // =====================================================================
 // 📌 CEO TASK ASSIGNMENT: PERMANENT GOOGLE SHEET SCHEDULE WRITER
@@ -1660,21 +1725,16 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
   var isTeam = assigneeInfo.includes("🏢 Team: ");
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  // 1. Save reference photos to Drive if any
+  // 1. Save reference photos to Drive if any (uses local DriveApp or Task-App Drive relay fallback)
   var photoUrls = [];
   if (photoArray && photoArray.length > 0) {
-    try {
-      var folder = getOrCreatePhotoFolder();
-      for (var p = 0; p < photoArray.length; p++) {
-        var pItem = photoArray[p];
-        if (pItem.base64Data && pItem.fileName) {
-          var blob = Utilities.newBlob(Utilities.base64Decode(pItem.base64Data), pItem.mimeType || "image/jpeg", pItem.fileName);
-          var file = folder.createFile(blob);
-          try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e){}
-          photoUrls.push(file.getUrl());
-        }
+    for (var p = 0; p < photoArray.length; p++) {
+      var pItem = photoArray[p];
+      if (pItem && pItem.base64Data && pItem.fileName) {
+        var savedUrl = savePhotoToDriveSafe(pItem.base64Data, pItem.mimeType || "image/jpeg", pItem.fileName);
+        if (savedUrl) photoUrls.push(savedUrl);
       }
-    } catch(e) {}
+    }
   }
   var photoLinksString = photoUrls.length > 0 ? photoUrls.join(" , ") : "No Photo";
 
@@ -1813,18 +1873,13 @@ function assignOneTimeTaskByStaff(assignerName, assigneeInfo, taskTitle, problem
   // Save reference problem photos if any
   var photoUrls = [];
   if (photoArray && photoArray.length > 0) {
-    try {
-      var folder = getOrCreatePhotoFolder();
-      for (var p = 0; p < photoArray.length; p++) {
-        var pItem = photoArray[p];
-        if (pItem.base64Data && pItem.fileName) {
-          var blob = Utilities.newBlob(Utilities.base64Decode(pItem.base64Data), pItem.mimeType || "image/jpeg", pItem.fileName);
-          var file = folder.createFile(blob);
-          try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e){}
-          photoUrls.push(file.getUrl());
-        }
+    for (var p = 0; p < photoArray.length; p++) {
+      var pItem = photoArray[p];
+      if (pItem && pItem.base64Data && pItem.fileName) {
+        var savedUrl = savePhotoToDriveSafe(pItem.base64Data, pItem.mimeType || "image/jpeg", pItem.fileName);
+        if (savedUrl) photoUrls.push(savedUrl);
       }
-    } catch(e) {}
+    }
   }
   var photoLinksString = photoUrls.length > 0 ? photoUrls.join(" , ") : "No Photo";
   var cleanDetail = String(problemDetail || "").trim();
@@ -2443,15 +2498,12 @@ function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadl
   }
 
   if (base64Data && fileName && actionType !== "Skip" && actionType !== "Complete") {
-    try {
-      var folder = getOrCreatePhotoFolder();
-      var blob = Utilities.newBlob(Utilities.base64Decode(base64Data), mimeType, fileName);
-      var file = folder.createFile(blob);
-      try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e){}
-      fileUrl = file.getUrl();
+    var uploadedProofUrl = savePhotoToDriveSafe(base64Data, mimeType, fileName);
+    if (uploadedProofUrl) {
+      fileUrl = uploadedProofUrl;
       hyperlinkFormula = '=HYPERLINK("' + fileUrl + '", "📷 View Photo")';
       statusPrefix = "Uploaded ✅";
-    } catch(e) {}
+    }
   }
 
   var onTime = false;
