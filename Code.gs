@@ -1202,8 +1202,7 @@ function syncTaskListWithSubmissions(taskList, staffName) {
       function storeInMap(mapObj) {
         if (cTask && isDistinctSub) {
           mapObj[cTask + "__" + cSub] = subEntry;
-          if (!mapObj[cSub]) mapObj[cSub] = subEntry;
-          // Do NOT set mapObj[cTask] when submitting a specific subtask
+          // Strict parent+subtask composite key only (never naked cSub which causes false auto-complete on shared subtasks like 'Daily' or 'Upload Video')
         } else if (cTask && !isDistinctSub) {
           mapObj[cTask] = subEntry;
           mapObj[cTask + "__" + cTask] = subEntry;
@@ -1231,11 +1230,11 @@ function syncTaskListWithSubmissions(taskList, staffName) {
 
       var matched = null;
       if (hasDistinctSub) {
-        // Distinct subtask MUST match its specific subtask key! Never fall back to parent itemTask!
-        matched = targetMap[itemTask + "__" + itemSub] || targetMap[itemSub];
+        // Strict match: Distinct subtask must match exact parentTask + subTask pair!
+        matched = targetMap[itemTask + "__" + itemSub] || null;
       } else {
-        // Standalone task without distinct subtasks matches itemTask or composite key
-        matched = targetMap[itemTask + "__" + itemSub] || targetMap[itemTask] || (itemSub ? targetMap[itemSub] : null);
+        // Standalone task without distinct subtasks matches exact composite or parent task key
+        matched = targetMap[itemTask + "__" + itemTask] || targetMap[itemTask] || null;
       }
 
       if (matched) {
@@ -2914,6 +2913,7 @@ function getStaffPointsLedger(staffName, period) {
   var subSheet = ss.getSheetByName("Task_Submissions");
   var role = getStaffRoleByName(staffName);
   var periodClean = (period || 'daily').toLowerCase();
+  if (periodClean === 'today') periodClean = 'daily';
 
   var tz = Session.getScriptTimeZone();
   var now = new Date();
