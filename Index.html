@@ -2204,22 +2204,16 @@
 
         var files = photoInput ? photoInput.files : [];
         if (files && files.length > 0) {
-          btn.innerText = "📷 Reading " + files.length + " Photo(s)...";
+          btn.innerText = "📷 Optimizing " + files.length + " Photo(s)...";
           var photoArray = [];
           var doneCount = 0;
           for (var i = 0; i < files.length; i++) {
             (function(file) {
-              var reader = new FileReader();
-              reader.onload = function(e) {
-                photoArray.push({
-                  base64Data: e.target.result.split(",")[1],
-                  mimeType: file.type || "image/jpeg",
-                  fileName: file.name
-                });
+              compressImageFileToPayload(file, function(payload) {
+                photoArray.push(payload);
                 doneCount++;
                 if (doneCount === files.length) doSend(photoArray);
-              };
-              reader.readAsDataURL(file);
+              });
             })(files[i]);
           }
         } else {
@@ -2474,6 +2468,50 @@
         return n + (s[(v - 20) % 10] || s[v] || s[0]);
       }
 
+      function compressImageFileToPayload(file, callback) {
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          var rawDataUrl = e.target.result;
+          var fallbackPayload = {
+            base64Data: rawDataUrl.split(',')[1],
+            mimeType: file.type || "image/jpeg",
+            fileName: file.name || ("photo_" + Date.now() + ".jpg")
+          };
+          if (!file.type || file.type.indexOf("image/") !== 0) {
+            callback(fallbackPayload);
+            return;
+          }
+          var img = new Image();
+          img.onload = function() {
+            try {
+              var maxDim = 1280;
+              var w = img.width;
+              var h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                else { w = Math.round((w * maxDim) / h); h = maxDim; }
+              }
+              var canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              var ctx = canvas.getContext("2d");
+              ctx.drawImage(img, 0, 0, w, h);
+              var compressed = canvas.toDataURL("image/jpeg", 0.78);
+              callback({
+                base64Data: compressed.split(',')[1],
+                mimeType: "image/jpeg",
+                fileName: (file.name || "ref_photo").replace(/\.[^.]+$/, "") + ".jpg"
+              });
+            } catch(compErr) {
+              callback(fallbackPayload);
+            }
+          };
+          img.onerror = function() { callback(fallbackPayload); };
+          img.src = rawDataUrl;
+        };
+        reader.readAsDataURL(file);
+      }
+
       function sendPermanentTask() {
         var staff = document.getElementById("adminStaffSelect").value;
         var freqVal = document.getElementById("adminTaskFrequency").value;
@@ -2533,28 +2571,26 @@
             photoInput.value = "";
             setTimeout(function() { document.getElementById("adminMsg").innerText = ""; }, 5000);
             loadAdminHistory();
+          }).withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.innerText = "Assign & Save to Permanent Sheet 🚀";
+            alert("⚠️ Task save/upload me error aaya: " + (err.message || err));
           }).assignTaskPermanently(staff, freqVal, taskTitle, subDesc, deadlineStr, timeSlot, sopText, photoArray, priority, videoUrl);
         }
 
         if (files.length > 0) {
-          btn.innerText = "Reading " + files.length + " Photo(s)...";
+          btn.innerText = "Optimizing & Uploading " + files.length + " Photo(s)...";
           var photoArray = [];
           var readCount = 0;
           for (var i = 0; i < files.length; i++) {
             (function(file) {
-              var reader = new FileReader();
-              reader.onload = function(e) {
-                photoArray.push({
-                  base64Data: e.target.result.split(',')[1],
-                  mimeType: file.type || "image/jpeg",
-                  fileName: file.name
-                });
+              compressImageFileToPayload(file, function(payload) {
+                photoArray.push(payload);
                 readCount++;
                 if (readCount === files.length) {
                   executeAssign(photoArray);
                 }
-              };
-              reader.readAsDataURL(file);
+              });
             })(files[i]);
           }
         } else {
@@ -3653,7 +3689,7 @@ function renderStaffContent() {
                 var cleanStep = String(sopSteps[s] || '').replace(/^\s*\d+[\.\)\-:]\s*/, '').trim();
                 html += "<div class='stepper-step'><span class='stepper-num'>" + (s+1) + "</span><span>" + cleanStep + "</span></div>";
               }
-              if (firstTask.refPhoto && firstTask.refPhoto.trim() !== '') {
+              if (firstTask.refPhoto && firstTask.refPhoto.indexOf('http') !== -1) {
                 html += "<div style='margin-top:8px;'><a href='#' onclick='openPhotoZoomDirect(\"" + encodeURIComponent(firstTask.refPhoto) + "\", \"Reference Document\"); return false;' style='font-size:11px; color:var(--primary); text-decoration:none;'>📄 View Reference Document / Template Form</a></div>";
               }
               if (firstTask.sopVideo && firstTask.sopVideo.trim() !== '') {
