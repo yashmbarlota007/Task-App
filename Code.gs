@@ -1048,8 +1048,12 @@ function getTasksForRole(role, staffName) {
       if (aHeaders[ah].includes("sop") || aHeaders[ah].includes("step")) aSopCol = ah;
       if (aHeaders[ah].includes("video") || aHeaders[ah].includes("youtube")) aVidCol = ah;
     }
+    function cleanDedupeKey(str) {
+      return String(str || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    }
+    var seenAdhocKeys = {};
     var sClean = staffName ? staffName.toString().trim().toLowerCase() : "";
-    // 🔻 DESCENDING ORDER: Merge newest assigned tasks first
+    // 🔻 DESCENDING ORDER: Merge newest assigned tasks first (without duplicating permanent sheet rows)
     for (var a = aData.length - 1; a >= 1; a--) {
       var aAssignee = aData[a][1] ? aData[a][1].toString().trim().toLowerCase() : "";
       var aDesc = aData[a][2] ? aData[a][2].toString().trim() : "";
@@ -1076,6 +1080,46 @@ function getTasksForRole(role, staffName) {
       else if (aFLower.includes("monthly") && !aFLower.includes("extra") && !aFLower.includes("one time") && !aFLower.includes("adhoc")) fType = "Monthly";
 
       if (fType !== "") {
+        var aParts = aDesc.split(/\s+-\s+(.+)/);
+        var aTitleClean = cleanDedupeKey(aParts[0]);
+        var aSubClean = cleanDedupeKey(aParts[1] || "");
+        var aFullClean = cleanDedupeKey(aDesc);
+
+        // Check if this task already exists in taskList from staff's permanent sheet
+        var existingMatch = null;
+        for (var ex = 0; ex < taskList.length; ex++) {
+          var exItem = taskList[ex];
+          if ((exItem.type || "").toLowerCase() !== fType.toLowerCase()) continue;
+          var eTask = cleanDedupeKey(exItem.task);
+          var eSub = cleanDedupeKey(exItem.subTask);
+          var eFull = cleanDedupeKey((exItem.task || "") + " " + (exItem.subTask || ""));
+          if (!eTask || !aTitleClean) continue;
+
+          if (eFull === aFullClean || eTask === aFullClean) { existingMatch = exItem; break; }
+          if (eTask === aTitleClean) {
+            if (!aSubClean || aSubClean.indexOf("scheduledhar") === 0 || aStatus.indexOf("Permanent Sheet Added") !== -1 || eSub === aSubClean || eFull.indexOf(aSubClean) !== -1 || aFullClean.indexOf(eFull) !== -1 || eSub === eTask) {
+              existingMatch = exItem;
+              break;
+            }
+          }
+        }
+
+        if (existingMatch) {
+          // Enrich existing permanent sheet task with any missing media/SOP from Adhoc_Tasks, without creating a duplicate card!
+          if ((!existingMatch.refPhoto || existingMatch.refPhoto === "No Photo") && aPhotos && aPhotos !== "No Photo") {
+            existingMatch.refPhoto = aPhotos;
+          }
+          if (!existingMatch.sopVideo && aVidRaw) {
+            existingMatch.sopVideo = aVidRaw;
+          }
+          continue;
+        }
+
+        // Also dedupe multiple identical rows inside Adhoc_Tasks itself
+        var adhocDedupeKey = fType + "|" + aFullClean + "|" + cleanDedupeKey(aDead);
+        if (seenAdhocKeys[adhocDedupeKey]) continue;
+        seenAdhocKeys[adhocDedupeKey] = true;
+
         var metaA = getSmartRoleDefaults(roleClean, aDesc, aFreq);
         var aSteps = aSopRaw ? aSopRaw.split(/\r?\n/).map(function(s) { return s.trim(); }).filter(Boolean) : metaA.sopSteps;
         taskList.unshift({
@@ -1220,14 +1264,20 @@ function syncTaskListWithSubmissions(taskList, staffName) {
         date: subDateStr
       };
 
-      var cTask = cleanTaskKey(subTask.replace(/^\[assigned\]\s*/i, ""));
+      var wasAssignedTag = /^\[assigned\]\s*/i.test(subTask);
+      var rawNoAssigned = subTask.replace(/^\[assigned\]\s*/i, "");
+      var cTask = cleanTaskKey(rawNoAssigned);
+      var cAssignedParent = wasAssignedTag ? cleanTaskKey(rawNoAssigned.split(/\s+-\s+/)[0]) : "";
       var cSub = cleanTaskKey(subSubTask);
       var isDistinctSub = cSub && cSub !== cTask && cSub !== "actionrequired";
 
       function storeInMap(mapObj) {
         if (cTask && isDistinctSub) {
           mapObj[cTask + "__" + cSub] = subEntry;
-          // Strict parent+subtask composite key only (never naked cSub which causes false auto-complete on shared subtasks like 'Daily' or 'Upload Video')
+          if (cAssignedParent && (cSub === "daily" || cSub === "weekly" || cSub === "monthly" || cSub === "dailytask")) {
+            // Preserve today's submission submitted via former [Assigned] duplicate onto unified personal sheet parent
+            if (!mapObj["ASSIGNED_PARENT__" + cAssignedParent]) mapObj["ASSIGNED_PARENT__" + cAssignedParent] = subEntry;
+          }
         } else if (cTask && !isDistinctSub) {
           mapObj[cTask] = subEntry;
           mapObj[cTask + "__" + cTask] = subEntry;
@@ -1255,11 +1305,11 @@ function syncTaskListWithSubmissions(taskList, staffName) {
 
       var matched = null;
       if (hasDistinctSub) {
-        // Strict match: Distinct subtask must match exact parentTask + subTask pair!
-        matched = targetMap[itemTask + "__" + itemSub] || null;
+        // Strict match: Distinct subtask must match exact parentTask + subTask pair (or migrated [Assigned] parent fallback)
+        matched = targetMap[itemTask + "__" + itemSub] || targetMap["ASSIGNED_PARENT__" + itemTask] || null;
       } else {
         // Standalone task without distinct subtasks matches exact composite or parent task key
-        matched = targetMap[itemTask + "__" + itemTask] || targetMap[itemTask] || null;
+        matched = targetMap[itemTask + "__" + itemTask] || targetMap[itemTask] || targetMap["ASSIGNED_PARENT__" + itemTask] || null;
       }
 
       if (matched) {
