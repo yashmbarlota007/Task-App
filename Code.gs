@@ -3318,7 +3318,10 @@ function getCompanyOperationsReport(period) {
   var taskSubmissionsList = [];
 
   if (subSheet && subSheet.getLastRow() > 1) {
-    var subData = subSheet.getDataRange().getValues();
+    var subRange = subSheet.getDataRange();
+    var subData = subRange.getValues();
+    var subFormulas = [];
+    try { subFormulas = subRange.getFormulas(); } catch(e) {}
     for (var j = subData.length - 1; j >= 1; j--) {
       var rStaff = subData[j][1] ? subData[j][1].toString().trim() : "";
       if (!rStaff) continue;
@@ -3344,7 +3347,11 @@ function getCompanyOperationsReport(period) {
       var deadline = subData[j][6] ? formatTimeFriendly(subData[j][6]) : "N/A";
       var submitTime = subData[j][7] ? formatTimeFriendly(subData[j][7]) : Utilities.formatDate(subDate, tz, "hh:mm a");
       var status = subData[j][8] ? subData[j][8].toString().trim() : "Completed ✅";
-      var proofLink = subData[j][9] ? subData[j][9].toString().trim() : "";
+      var rawProofVal = subData[j][9] ? subData[j][9].toString().trim() : "";
+      var rawProofFormula = (subFormulas[j] && subFormulas[j][9]) ? subFormulas[j][9].toString().trim() : "";
+      var proofUrlMatch = rawProofFormula.match(/=HYPERLINK\("([^"]+)"/i) || rawProofFormula.match(/(https?:\/\/[^\s",)]+)/i) || rawProofVal.match(/(https?:\/\/[^\s",)]+)/i);
+      var proofLink = proofUrlMatch ? proofUrlMatch[1] : "";
+      var proofLabel = rawProofVal || (proofLink ? "📷 View Photo" : "");
       var taskType = subData[j][3] ? subData[j][3].toString().trim() : "Daily";
 
       var isOnTime = (pts === 10);
@@ -3375,7 +3382,8 @@ function getCompanyOperationsReport(period) {
         isOnTime: isOnTime,
         isCompleted: true,
         isMissed: false,
-        proofLink: proofLink
+        proofLink: proofLink,
+        proofLabel: proofLabel
       };
 
       targetStaffObj.tasks.push(taskItem);
