@@ -1157,6 +1157,13 @@ function getTasksForRole(role, staffName) {
 // Matches Daily (today), Weekly (this week), Monthly (this month) tasks
 // Ensures submitted tasks STAY COMPLETED upon page refresh!
 // =====================================================================
+function extractSubmissionPhotoUrl(rawFormula, rawVal) {
+  var f = rawFormula ? rawFormula.toString().trim() : "";
+  var v = rawVal ? rawVal.toString().trim() : "";
+  var m = f.match(/=HYPERLINK\("([^"]+)"/i) || f.match(/(https?:\/\/[^\s",)]+)/i) || v.match(/=HYPERLINK\("([^"]+)"/i) || v.match(/(https?:\/\/[^\s",)]+)/i);
+  return m ? m[1] : "";
+}
+
 function syncTaskListWithSubmissions(taskList, staffName) {
   if (!taskList || taskList.length === 0 || !staffName) return taskList;
 
@@ -1165,7 +1172,10 @@ function syncTaskListWithSubmissions(taskList, staffName) {
     var subSheet = ss.getSheetByName("Task_Submissions");
     if (!subSheet || subSheet.getLastRow() <= 1) return taskList;
 
-    var subData = subSheet.getDataRange().getValues();
+    var subRange = subSheet.getDataRange();
+    var subData = subRange.getValues();
+    var subFormulas = [];
+    try { subFormulas = subRange.getFormulas(); } catch(e) {}
     var tz = Session.getScriptTimeZone();
     var now = new Date();
     var todayStr = Utilities.formatDate(now, tz, "yyyy-MM-dd");
@@ -1249,13 +1259,10 @@ function syncTaskListWithSubmissions(taskList, staffName) {
       var subTask = subData[i][4] ? subData[i][4].toString().trim() : "";
       var subSubTask = subData[i][5] ? subData[i][5].toString().trim() : "";
       var rawLink = subData[i][9] ? subData[i][9].toString().trim() : "";
+      var rawFormula = (subFormulas[i] && subFormulas[i][9]) ? subFormulas[i][9].toString().trim() : "";
       var submitTime = subData[i][7] ? subData[i][7].toString().trim() : "";
 
-      var photoUrl = "";
-      if (rawLink) {
-        var m = rawLink.match(/=HYPERLINK\("([^"]+)"/i) || rawLink.match(/(https?:\/\/[^\s",)]+)/i);
-        if (m) photoUrl = m[1];
-      }
+      var photoUrl = extractSubmissionPhotoUrl(rawFormula, rawLink);
 
       var subEntry = {
         status: status,
@@ -2284,7 +2291,33 @@ function getStaffProgressReport(staffName) {
   var adhoc = [];
   try {
     adhoc = getAdhocTasksForStaff(cleanName);
-  } catch(e) { adhoc = []; }
+    if (adhoc && adhoc.length > 0) {
+      var subSheetAd = ss.getSheetByName("Task_Submissions");
+      if (subSheetAd && subSheetAd.getLastRow() > 1) {
+        var subRgAd = subSheetAd.getDataRange();
+        var subValsAd = subRgAd.getValues();
+        var subFormsAd = [];
+        try { subFormsAd = subRgAd.getFormulas(); } catch(e) {}
+        var sAdClean = cleanName.toLowerCase();
+        var proofMapAd = {};
+        for (var kAd = subValsAd.length - 1; kAd >= 1; kAd--) {
+          var rStAd = String(subValsAd[kAd][1] || "").trim().toLowerCase();
+          if (!rStAd || (rStAd !== sAdClean && rStAd.indexOf(sAdClean) === -1 && sAdClean.indexOf(rStAd) === -1)) continue;
+          var pUrlAd = extractSubmissionPhotoUrl(subFormsAd[kAd] && subFormsAd[kAd][9], subValsAd[kAd][9]);
+          if (!pUrlAd) continue;
+          var tAd = String(subValsAd[kAd][4] || "").replace(/^\[assigned\]\s*/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          var subTAd = String(subValsAd[kAd][5] || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          if (tAd && !proofMapAd[tAd]) proofMapAd[tAd] = pUrlAd;
+          if (subTAd && !proofMapAd[tAd + subTAd]) proofMapAd[tAd + subTAd] = pUrlAd;
+        }
+        for (var aIdx = 0; aIdx < adhoc.length; aIdx++) {
+          if (adhoc[aIdx].proofUrl) continue;
+          var aKey = String(adhoc[aIdx].task || "").replace(/^\[assigned\]\s*/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+          if (aKey && proofMapAd[aKey]) adhoc[aIdx].proofUrl = proofMapAd[aKey];
+        }
+      }
+    }
+  } catch(e) { if (!adhoc) adhoc = []; }
 
   return {
     name: cleanName,
@@ -2461,7 +2494,10 @@ function getCeoCompletedTasksFeed(limit) {
   var sheet = ss.getSheetByName("Task_Submissions");
   if (!sheet || sheet.getLastRow() <= 1) return [];
 
-  var data = sheet.getDataRange().getValues();
+  var range = sheet.getDataRange();
+  var data = range.getValues();
+  var formulas = [];
+  try { formulas = range.getFormulas(); } catch(e) {}
   var tz = Session.getScriptTimeZone();
   var now = new Date();
   var todayStr = Utilities.formatDate(now, tz, "yyyy-MM-dd");
@@ -2482,17 +2518,14 @@ function getCeoCompletedTasksFeed(limit) {
     var taskType = data[i][3] ? data[i][3].toString().trim() : "Daily";
     var task = data[i][4] ? data[i][4].toString().trim() : "";
     var subTask = data[i][5] ? data[i][5].toString().trim() : "";
-    var deadline = data[i][6] ? data[i][6].toString().trim() : "";
-    var submitTime = data[i][7] ? data[i][7].toString().trim() : Utilities.formatDate(subDate, tz, "hh:mm a");
+    var deadline = data[i][6] ? formatTimeFriendly(data[i][6]) : "";
+    var submitTime = data[i][7] ? formatTimeFriendly(data[i][7]) : Utilities.formatDate(subDate, tz, "hh:mm a");
     var status = data[i][8] ? data[i][8].toString().trim() : "";
     var rawLink = data[i][9] ? data[i][9].toString().trim() : "";
+    var rawFormula = (formulas[i] && formulas[i][9]) ? formulas[i][9].toString().trim() : "";
     var points = parseFloat(data[i][10]) || 0;
 
-    var photoUrl = "";
-    if (rawLink) {
-      var match = rawLink.match(/=HYPERLINK\("([^"]+)"/i) || rawLink.match(/(https?:\/\/[^\s",)]+)/i);
-      if (match) photoUrl = match[1];
-    }
+    var photoUrl = extractSubmissionPhotoUrl(rawFormula, rawLink);
 
     var item = {
       submitTimestamp: Utilities.formatDate(subDate, tz, "yyyy-MM-dd HH:mm:ss"),
@@ -2509,6 +2542,7 @@ function getCeoCompletedTasksFeed(limit) {
       isOnTime: (points >= 10),
       isSkipped: (status.toLowerCase().indexOf("skip") !== -1),
       photoUrl: photoUrl,
+      proofLabel: rawLink,
       hasPhoto: Boolean(photoUrl)
     };
 
@@ -2912,6 +2946,8 @@ function getCeoOperationsRadar() {
         isDone: isDone,
         isOverdue: isOverdue,
         overdueText: overdueText,
+        proofUrl: item.proofUrl || "",
+        submitTime: item.submitTime || "",
         sourceSheet: item.sourceSheet
       });
     }
@@ -3062,7 +3098,10 @@ function getStaffPointsLedger(staffName, period) {
   var submittedTitlesMap = {};
 
   if (subSheet && subSheet.getLastRow() > 1) {
-    var subData = subSheet.getDataRange().getValues();
+    var subRange = subSheet.getDataRange();
+    var subData = subRange.getValues();
+    var subFormulas = [];
+    try { subFormulas = subRange.getFormulas(); } catch(e) {}
 
     for (var j = subData.length - 1; j >= 1; j--) {
       var rStaff = subData[j][1] ? subData[j][1].toString().trim().toUpperCase() : "";
@@ -3098,7 +3137,9 @@ function getStaffPointsLedger(staffName, period) {
       var deadline = subData[j][6] ? formatTimeFriendly(subData[j][6]) : "N/A";
       var submitTime = subData[j][7] ? formatTimeFriendly(subData[j][7]) : Utilities.formatDate(subDate, tz, "hh:mm a");
       var status = subData[j][8] ? subData[j][8].toString().trim() : "";
-      var proofLink = subData[j][9] ? subData[j][9].toString().trim() : "";
+      var rawProofVal = subData[j][9] ? subData[j][9].toString().trim() : "";
+      var rawProofFormula = (subFormulas[j] && subFormulas[j][9]) ? subFormulas[j][9].toString().trim() : "";
+      var proofLink = extractSubmissionPhotoUrl(rawProofFormula, rawProofVal) || (rawProofVal.indexOf("http") === 0 ? rawProofVal : "");
 
       var compPts = pts >= 5 ? 5 : 0;
       var onTimePts = pts === 10 ? 5 : 0;
