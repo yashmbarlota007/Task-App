@@ -751,6 +751,7 @@
   }
 
   /* Ledger Pills */
+  .ledger-pill,
   .ledger-pill-btn {
     background: var(--bg-subtle);
     border: 1px solid var(--border-subtle);
@@ -763,6 +764,7 @@
     white-space: nowrap;
     flex-shrink: 0;
   }
+  .ledger-pill.active,
   .ledger-pill-btn.active {
     background: var(--primary);
     border-color: var(--primary);
@@ -2602,49 +2604,476 @@
         sendPermanentTask();
       }
 
-      // 📌 LOAD OWNER ALL-STAFF SCOREBOARD
-      function loadAdminScoreboard() {
-        var content = document.getElementById("adminScoreboardContent");
-        content.innerHTML = "<p style='color:var(--text-muted); text-align:center; padding:20px;'>Scoreboard load ho raha hai...</p>";
-        google.script.run.withSuccessHandler(function(list) {
-          if (!list || list.length === 0) {
-            content.innerHTML = "<p style='color:var(--text-muted); text-align:center;'>Koi staff data nahi mila.</p>";
-            return;
-          }
-          var html = "<div class='scoreboard-scroll-wrapper'>";
-          html += "<table class='scoreboard-table'>";
-          html += "<thead><tr>";
-          html += "  <th>Rank / Staff</th>";
-          html += "  <th>Role</th>";
-          html += "  <th>Today</th>";
-          html += "  <th>This Week</th>";
-          html += "  <th>Last Wk</th>";
-          html += "  <th>This Month</th>";
-          html += "  <th>Last Mo.</th>";
-          html += "  <th>Curr. Qtr</th>";
-          html += "  <th>Last Qtr</th>";
-          html += "  <th>Yearly</th>";
-          html += "</tr></thead><tbody>";
+      // 📌 LOAD OWNER COMPANY & STAFF PERFORMANCE COCKPIT + MATRIX
+      var currentCompanyReportPeriod = 'today';
+      var currentAuditStatusFilter = 'all';
+      var cachedCompanyReport = null;
+      var companyReportReqSeq = 0;
 
-          for (var i = 0; i < list.length; i++) {
-            var s = list[i];
-            var medal = (i === 0) ? "🥇 " : (i === 1 ? "🥈 " : (i === 2 ? "🥉 " : (i + 1) + ". "));
-            html += "<tr>";
-            html += "  <td style='font-weight:700; color:var(--text-main);'>" + medal + s.name + "</td>";
-            html += "  <td><span style='background:var(--bg-subtle); color:var(--text-muted); font-size:10.5px; padding:2px 8px; border-radius:var(--radius-full); font-weight:600; border:1px solid var(--border-subtle);'>" + s.role + "</span></td>";
-            html += "  <td>" + formatScoreCell(s.daily, 'daily', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.weekly, 'weekly', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.lastWeek, 'lastweek', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.monthly, 'monthly', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.lastMonth, 'monthly', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.currentQuarter, 'monthly', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.lastQuarter, 'monthly', s.name) + "</td>";
-            html += "  <td>" + formatScoreCell(s.yearly, 'monthly', s.name) + "</td>";
-            html += "</tr>";
+      function cockpitEsc(str) {
+        if (str === null || str === undefined) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function mapCompanyPeriodToLedger(period) {
+        var map = {
+          today: 'daily',
+          yesterday: 'daily',
+          thisweek: 'weekly',
+          lastweek: 'lastweek',
+          thismonth: 'monthly',
+          lastmonth: 'lastmonth',
+          thisquarter: 'all',
+          lastquarter: 'all',
+          thisyear: 'all'
+        };
+        return map[(period || 'today').toLowerCase()] || 'daily';
+      }
+
+      function getCompanyPeriodDisplayName(period) {
+        var labels = {
+          today: 'Aaj (Today)',
+          yesterday: 'Kal (Yesterday)',
+          thisweek: 'This Week',
+          lastweek: 'Last Week',
+          thismonth: 'This Month',
+          lastmonth: 'Last Month',
+          thisquarter: 'This Quarter',
+          lastquarter: 'Last Quarter',
+          thisyear: 'This Year'
+        };
+        return labels[(period || 'today').toLowerCase()] || 'Aaj (Today)';
+      }
+
+      function loadAdminScoreboard() {
+        var period = currentCompanyReportPeriod || 'today';
+        syncCompanyPeriodPills(period);
+        fetchCompanyOperationsReport(period);
+        loadScoreboardMatrixData();
+      }
+
+      function loadScoreboardMatrixData() {
+        var content = document.getElementById("adminScoreboardContent");
+        if (!content) return;
+        content.innerHTML = "<p style='color:var(--text-muted); text-align:center; padding:20px;'>Scoreboard load ho raha hai...</p>";
+        google.script.run
+          .withSuccessHandler(function(list) {
+            if (!list || list.length === 0) {
+              content.innerHTML = "<p style='color:var(--text-muted); text-align:center;'>Koi staff data nahi mila.</p>";
+              return;
+            }
+            var html = "<div class='scoreboard-scroll-wrapper'>";
+            html += "<table class='scoreboard-table'>";
+            html += "<thead><tr>";
+            html += "  <th>Rank / Staff</th>";
+            html += "  <th>Role</th>";
+            html += "  <th>Today</th>";
+            html += "  <th>This Week</th>";
+            html += "  <th>Last Wk</th>";
+            html += "  <th>This Month</th>";
+            html += "  <th>Last Mo.</th>";
+            html += "  <th>Curr. Qtr</th>";
+            html += "  <th>Last Qtr</th>";
+            html += "  <th>Yearly</th>";
+            html += "</tr></thead><tbody>";
+
+            for (var i = 0; i < list.length; i++) {
+              var s = list[i];
+              var medal = (i === 0) ? "🥇 " : (i === 1 ? "🥈 " : (i === 2 ? "🥉 " : (i + 1) + ". "));
+              html += "<tr>";
+              html += "  <td style='font-weight:700; color:var(--text-main);'>" + medal + cockpitEsc(s.name) + "</td>";
+              html += "  <td><span style='background:var(--bg-subtle); color:var(--text-muted); font-size:10.5px; padding:2px 8px; border-radius:var(--radius-full); font-weight:600; border:1px solid var(--border-subtle);'>" + cockpitEsc(s.role) + "</span></td>";
+              html += "  <td>" + formatScoreCell(s.daily, 'daily', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.weekly, 'weekly', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.lastWeek, 'lastweek', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.monthly, 'monthly', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.lastMonth, 'lastmonth', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.currentQuarter, 'monthly', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.lastQuarter, 'monthly', s.name) + "</td>";
+              html += "  <td>" + formatScoreCell(s.yearly, 'monthly', s.name) + "</td>";
+              html += "</tr>";
+            }
+            html += "</tbody></table></div>";
+            content.innerHTML = html;
+          })
+          .withFailureHandler(function(err) {
+            content.innerHTML = "<p style='color:#dc2626; text-align:center; padding:16px;'>Matrix load failed: " + cockpitEsc(err && err.message ? err.message : err) + "</p>";
+          })
+          .getAllStaffScoreboard();
+      }
+
+      function syncCompanyPeriodPills(period) {
+        var periodPills = document.querySelectorAll('#adminTabScoreboard [id^="compPill-"]');
+        for (var i = 0; i < periodPills.length; i++) {
+          periodPills[i].classList.remove("active");
+        }
+        var activePill = document.getElementById("compPill-" + period);
+        if (activePill) activePill.classList.add("active");
+      }
+
+      function switchCompanyReportPeriod(period) {
+        currentCompanyReportPeriod = period || 'today';
+        syncCompanyPeriodPills(currentCompanyReportPeriod);
+        fetchCompanyOperationsReport(currentCompanyReportPeriod);
+      }
+
+      function fetchCompanyOperationsReport(period) {
+        var targetPeriod = period || 'today';
+        var reqId = ++companyReportReqSeq;
+
+        var ovEl = document.getElementById("companyOverviewCard");
+        var gridEl = document.getElementById("staffTrackingCardsGrid");
+        var auditEl = document.getElementById("auditTasksListContainer");
+        var badgeEl = document.getElementById("staffCountBadge");
+        var periodLblEl = document.getElementById("auditPeriodLabelDisplay");
+
+        var friendlyLbl = getCompanyPeriodDisplayName(targetPeriod);
+        if (periodLblEl) periodLblEl.innerText = friendlyLbl;
+        if (badgeEl) badgeEl.innerText = "... Staff";
+        if (ovEl) ovEl.innerHTML = "<div style='text-align:center; padding:22px; background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:var(--radius-lg); color:var(--text-muted); font-size:13px;'>⏳ Loading " + cockpitEsc(friendlyLbl) + " Company Overview...</div>";
+        if (gridEl) gridEl.innerHTML = "<div style='text-align:center; padding:20px; color:var(--text-muted); grid-column:1/-1;'>⏳ Loading Staff Summaries...</div>";
+        if (auditEl) auditEl.innerHTML = "<div style='text-align:center; padding:20px; color:var(--text-muted);'>⏳ Loading Task Audit Trail...</div>";
+
+        google.script.run
+          .withSuccessHandler(function(res) {
+            if (reqId !== companyReportReqSeq) return;
+            if (!res || !res.success) {
+              var msg = (res && (res.message || res.error)) ? (res.message || res.error) : "Report data unavailable.";
+              renderCockpitError(msg);
+              return;
+            }
+            cachedCompanyReport = res;
+            if (periodLblEl) periodLblEl.innerText = res.periodLabel || friendlyLbl;
+            renderCompanyOverviewCard(res);
+            renderStaffTrackingCards(res);
+            populateAuditStaffFilter(res);
+            applyAuditFilters();
+          })
+          .withFailureHandler(function(err) {
+            if (reqId !== companyReportReqSeq) return;
+            renderCockpitError(err && err.message ? err.message : String(err || "Network error"));
+          })
+          .getCompanyOperationsReport(targetPeriod);
+      }
+
+      function renderCockpitError(errMsg) {
+        var safeMsg = cockpitEsc(errMsg || "Unknown error");
+        var ovEl = document.getElementById("companyOverviewCard");
+        var gridEl = document.getElementById("staffTrackingCardsGrid");
+        var auditEl = document.getElementById("auditTasksListContainer");
+        var errCard = "<div style='background:#fef2f2; border:1px solid #fecaca; border-radius:var(--radius-lg); padding:16px; text-align:center; color:#991b1b; font-size:12.5px;'>⚠️ Report load karne mein error: <b>" + safeMsg + "</b><br><button onclick=\"loadAdminScoreboard()\" class=\"btn-outline\" style=\"margin-top:10px; padding:6px 14px; font-size:12px;\">🔄 Retry</button></div>";
+        if (ovEl) ovEl.innerHTML = errCard;
+        if (gridEl) gridEl.innerHTML = "<div style='grid-column:1/-1; text-align:center; padding:16px; color:#991b1b; font-size:12px;'>Staff summary load nahi ho payi.</div>";
+        if (auditEl) auditEl.innerHTML = "<div style='text-align:center; padding:16px; color:#991b1b; font-size:12px;'>Audit trail load nahi ho paya.</div>";
+      }
+
+      function renderCompanyOverviewCard(res) {
+        var ovEl = document.getElementById("companyOverviewCard");
+        if (!ovEl) return;
+        var c = res.company || {};
+        var scorePct = Number(c.scorePct) || 0;
+        var compPct = Number(c.completionPct) || 0;
+        var onTimePct = Number(c.onTimePct) || 0;
+        var scoreColor = scorePct >= 80 ? '#16a34a' : (scorePct >= 50 ? '#d97706' : '#dc2626');
+        var scoreBg = scorePct >= 80 ? '#dcfce7' : (scorePct >= 50 ? '#fef3c7' : '#fee2e2');
+
+        var html = "<div style='background:linear-gradient(135deg, #ffffff 0%, #f8fafc 100%); border:1.5px solid var(--border-subtle); border-radius:var(--radius-lg); padding:16px; box-shadow:var(--shadow-xs);'>";
+        html += "  <div style='display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;'>";
+        html += "    <div>";
+        html += "      <div style='font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.6px; color:var(--text-muted);'>🏢 Company Executive Overview</div>";
+        html += "      <div style='font-size:16px; font-weight:800; color:var(--text-main); margin-top:2px;'>" + cockpitEsc(res.periodLabel || getCompanyPeriodDisplayName(res.period)) + "</div>";
+        html += "    </div>";
+        html += "    <div style='display:flex; align-items:center; gap:8px;'>";
+        html += "      <span style='font-size:12px; font-weight:700; color:var(--text-muted); background:var(--bg-subtle); padding:5px 10px; border-radius:8px; border:1px solid var(--border-subtle);'>⭐ " + (c.earnedPoints || 0) + " / " + (c.maxPoints || 0) + " Pts</span>";
+        html += "      <span style='font-size:15px; font-weight:800; color:" + scoreColor + "; background:" + scoreBg + "; padding:5px 12px; border-radius:8px;'>" + scorePct + "% Score</span>";
+        html += "    </div>";
+        html += "  </div>";
+
+        html += "  <div style='width:100%; height:8px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-bottom:14px;'>";
+        html += "    <div style='width:" + Math.min(100, Math.max(0, scorePct)) + "%; height:100%; background:" + scoreColor + "; border-radius:999px; transition:width 0.3s ease;'></div>";
+        html += "  </div>";
+
+        html += "  <div style='display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:10px;'>";
+        html += "    <div style='background:#f8fafc; border:1px solid var(--border-subtle); border-radius:10px; padding:10px;'>";
+        html += "      <div style='font-size:11px; font-weight:700; color:var(--text-muted);'>📌 Assigned</div>";
+        html += "      <div style='font-size:18px; font-weight:800; color:var(--text-main); margin-top:2px;'>" + (c.totalAssigned || 0) + "</div>";
+        html += "      <div style='font-size:10.5px; color:var(--text-muted);'>Expected Tasks</div>";
+        html += "    </div>";
+
+        html += "    <div style='background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px;'>";
+        html += "      <div style='font-size:11px; font-weight:700; color:#15803d;'>✅ Completed</div>";
+        html += "      <div style='font-size:18px; font-weight:800; color:#166534; margin-top:2px;'>" + (c.totalCompleted || 0) + "</div>";
+        html += "      <div style='font-size:10.5px; color:#15803d;'>" + compPct + "% Completion</div>";
+        html += "    </div>";
+
+        html += "    <div style='background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px;'>";
+        html += "      <div style='font-size:11px; font-weight:700; color:#1d4ed8;'>⏱️ On-Time</div>";
+        html += "      <div style='font-size:18px; font-weight:800; color:#1e40af; margin-top:2px;'>" + (c.onTimeCount || 0) + "</div>";
+        html += "      <div style='font-size:10.5px; color:#1d4ed8;'>" + onTimePct + "% of Done</div>";
+        html += "    </div>";
+
+        html += "    <div style='background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:10px;'>";
+        html += "      <div style='font-size:11px; font-weight:700; color:#b91c1c;'>🚨 Late / Missed</div>";
+        html += "      <div style='font-size:18px; font-weight:800; color:#991b1b; margin-top:2px;'>" + (c.lateCount || 0) + " <span style='font-size:12px; font-weight:600; color:#b91c1c;'>Late</span></div>";
+        html += "      <div style='font-size:10.5px; color:#b91c1c;'>" + (c.missedCount || 0) + " Pending/Missed</div>";
+        html += "    </div>";
+        html += "  </div>";
+        html += "</div>";
+
+        ovEl.innerHTML = html;
+      }
+
+      function renderStaffTrackingCards(res) {
+        var gridEl = document.getElementById("staffTrackingCardsGrid");
+        var badgeEl = document.getElementById("staffCountBadge");
+        var staffList = (res && res.staffList) ? res.staffList : [];
+        if (badgeEl) badgeEl.innerText = staffList.length + " Staff";
+        if (!gridEl) return;
+
+        if (staffList.length === 0) {
+          gridEl.innerHTML = "<div style='grid-column:1/-1; text-align:center; padding:20px; color:var(--text-muted);'>Is period ke liye koi active staff record nahi mila.</div>";
+          return;
+        }
+
+        var ledgerPeriod = mapCompanyPeriodToLedger(res.period);
+        var html = "";
+        for (var i = 0; i < staffList.length; i++) {
+          var st = staffList[i];
+          var pct = Number(st.scorePct) || 0;
+          var color = pct >= 80 ? '#16a34a' : (pct >= 50 ? '#d97706' : '#dc2626');
+          var bg = pct >= 80 ? '#dcfce7' : (pct >= 50 ? '#fef3c7' : '#fee2e2');
+          var medal = i === 0 ? "🥇 " : (i === 1 ? "🥈 " : (i === 2 ? "🥉 " : "#" + (i + 1) + " "));
+          var encName = encodeURIComponent(st.name || "");
+
+          html += "<div style='background:#ffffff; border:1px solid var(--border-subtle); border-radius:12px; padding:14px; box-shadow:var(--shadow-xs); display:flex; flex-direction:column; justify-content:space-between; gap:10px;'>";
+          html += "  <div>";
+          html += "    <div style='display:flex; justify-content:space-between; align-items:flex-start; gap:8px;'>";
+          html += "      <div>";
+          html += "        <div style='font-size:14px; font-weight:800; color:var(--text-main);'>" + medal + cockpitEsc(st.name) + "</div>";
+          html += "        <div style='font-size:11px; color:var(--text-muted); margin-top:2px;'>" + cockpitEsc(st.role) + " • " + (st.earnedPoints || 0) + "/" + (st.maxPoints || 0) + " P</div>";
+          html += "      </div>";
+          html += "      <span style='font-size:12.5px; font-weight:800; color:" + color + "; background:" + bg + "; padding:3px 9px; border-radius:999px; flex-shrink:0;'>" + pct + "%</span>";
+          html += "    </div>";
+
+          html += "    <div style='width:100%; height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin:10px 0;'>";
+          html += "      <div style='width:" + Math.min(100, Math.max(0, pct)) + "%; height:100%; background:" + color + "; border-radius:999px;'></div>";
+          html += "    </div>";
+
+          html += "    <div style='display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; text-align:center; font-size:11px;'>";
+          html += "      <div style='background:#f8fafc; padding:6px 4px; border-radius:6px;'><div style='font-weight:800; color:var(--text-main);'>" + (st.completedCount || 0) + "/" + (st.assignedCount || 0) + "</div><div style='color:var(--text-muted); font-size:10px;'>Done</div></div>";
+          html += "      <div style='background:#f0fdf4; padding:6px 4px; border-radius:6px;'><div style='font-weight:800; color:#15803d;'>" + (st.onTimeCount || 0) + "</div><div style='color:#15803d; font-size:10px;'>On-Time</div></div>";
+          html += "      <div style='background:#fffbeb; padding:6px 4px; border-radius:6px;'><div style='font-weight:800; color:#b45309;'>" + (st.lateCount || 0) + "</div><div style='color:#b45309; font-size:10px;'>Late</div></div>";
+          html += "      <div style='background:#fef2f2; padding:6px 4px; border-radius:6px;'><div style='font-weight:800; color:#b91c1c;'>" + (st.missedCount || 0) + "</div><div style='color:#b91c1c; font-size:10px;'>Missed</div></div>";
+          html += "    </div>";
+          html += "  </div>";
+
+          html += "  <div style='display:flex; gap:6px; padding-top:4px;'>";
+          html += "    <button onclick=\"focusAuditOnStaff('" + encName + "')\" class=\"btn-outline\" style=\"flex:1; padding:6px 8px; font-size:11.5px; font-weight:700;\">📋 Audit Tasks</button>";
+          html += "    <button onclick=\"openPointsLedger('" + ledgerPeriod + "', '" + encName + "')\" class=\"btn-outline\" style=\"flex:1; padding:6px 8px; font-size:11.5px; font-weight:700;\">📊 Ledger</button>";
+          html += "  </div>";
+          html += "</div>";
+        }
+        gridEl.innerHTML = html;
+      }
+
+      function populateAuditStaffFilter(res) {
+        var sel = document.getElementById("auditStaffFilterSelect");
+        if (!sel) return;
+        var prevVal = sel.value || "ALL";
+        var staffList = (res && res.staffList) ? res.staffList : [];
+        var html = '<option value="ALL">All Staff Members (' + staffList.length + ')</option>';
+        var prevStillValid = false;
+        for (var i = 0; i < staffList.length; i++) {
+          var st = staffList[i];
+          if (st.name === prevVal) prevStillValid = true;
+          html += '<option value="' + cockpitEsc(st.name) + '">' + cockpitEsc(st.name) + ' (' + (st.completedCount || 0) + '/' + (st.assignedCount || 0) + ')</option>';
+        }
+        sel.innerHTML = html;
+        sel.value = prevStillValid ? prevVal : "ALL";
+      }
+
+      function focusAuditOnStaff(encodedName) {
+        var staffName = "";
+        try { staffName = decodeURIComponent(encodedName || ""); } catch(e) { staffName = encodedName || ""; }
+        var sel = document.getElementById("auditStaffFilterSelect");
+        if (sel && staffName) {
+          sel.value = staffName;
+        }
+        filterAuditTasksByStatus('all');
+        var listEl = document.getElementById("auditTasksListContainer");
+        if (listEl && typeof listEl.scrollIntoView === "function") {
+          try { listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch(e) {}
+        }
+      }
+
+      function filterAuditTasksByStaff() {
+        applyAuditFilters();
+      }
+
+      function filterAuditTasksByStatus(status) {
+        currentAuditStatusFilter = status || 'all';
+        var pills = document.querySelectorAll("#auditFilter-all, #auditFilter-completed, #auditFilter-ontime, #auditFilter-late, #auditFilter-missed");
+        for (var i = 0; i < pills.length; i++) {
+          pills[i].classList.remove("active");
+        }
+        var activePill = document.getElementById("auditFilter-" + currentAuditStatusFilter);
+        if (activePill) activePill.classList.add("active");
+        applyAuditFilters();
+      }
+
+      function applyAuditFilters() {
+        var container = document.getElementById("auditTasksListContainer");
+        if (!container) return;
+
+        if (!cachedCompanyReport || !cachedCompanyReport.success) {
+          container.innerHTML = "<div style='text-align:center; padding:20px; color:var(--text-muted);'>Koi audit data load nahi hua hai.</div>";
+          return;
+        }
+
+        var sel = document.getElementById("auditStaffFilterSelect");
+        var staffFilter = sel ? sel.value : "ALL";
+        var allTasks = cachedCompanyReport.allTasks || [];
+        var staffList = cachedCompanyReport.staffList || [];
+
+        var matchingStaff = staffList.filter(function(st) {
+          return staffFilter === "ALL" || (st.name && st.name.toUpperCase() === staffFilter.toUpperCase());
+        });
+
+        var staffTasks = allTasks.filter(function(t) {
+          return staffFilter === "ALL" || (t.staffName && t.staffName.toUpperCase() === staffFilter.toUpperCase());
+        });
+
+        var compTasks = [];
+        var onTimeTasks = [];
+        var lateTasks = [];
+        var missedTaskRows = [];
+
+        for (var i = 0; i < staffTasks.length; i++) {
+          var t = staffTasks[i];
+          if (t.isCompleted) {
+            compTasks.push(t);
+            if (t.isOnTime) onTimeTasks.push(t);
+            else lateTasks.push(t);
+          } else {
+            missedTaskRows.push(t);
           }
-          html += "</tbody></table></div>";
-          content.innerHTML = html;
-        }).getAllStaffScoreboard();
+        }
+
+        var summaryMissedCount = 0;
+        for (var s = 0; s < matchingStaff.length; s++) {
+          summaryMissedCount += (Number(matchingStaff[s].missedCount) || 0);
+        }
+        var displayMissedCount = missedTaskRows.length > 0 ? missedTaskRows.length : summaryMissedCount;
+
+        var cAll = document.getElementById("countAuditAll");
+        var cComp = document.getElementById("countAuditComp");
+        var cOnTime = document.getElementById("countAuditOnTime");
+        var cLate = document.getElementById("countAuditLate");
+        var cMissed = document.getElementById("countAuditMissed");
+
+        if (cAll) cAll.innerText = staffTasks.length;
+        if (cComp) cComp.innerText = compTasks.length;
+        if (cOnTime) cOnTime.innerText = onTimeTasks.length;
+        if (cLate) cLate.innerText = lateTasks.length;
+        if (cMissed) cMissed.innerText = displayMissedCount;
+
+        var rows = staffTasks;
+        if (currentAuditStatusFilter === 'completed') rows = compTasks;
+        else if (currentAuditStatusFilter === 'ontime') rows = onTimeTasks;
+        else if (currentAuditStatusFilter === 'late') rows = lateTasks;
+        else if (currentAuditStatusFilter === 'missed') rows = missedTaskRows;
+
+        if (currentAuditStatusFilter === 'missed' && missedTaskRows.length === 0 && summaryMissedCount > 0) {
+          var mHtml = "<div style='background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:12px; margin-bottom:10px; font-size:12px; color:#991b1b;'>";
+          mHtml += "<b>⏳ " + cockpitEsc(cachedCompanyReport.periodLabel || "") + " Missed / Pending Summary (" + summaryMissedCount + " tasks):</b> Multi-day reports mein row-by-row pending breakdown ke liye <b>Aaj (Today)</b> ya <b>Kal (Yesterday)</b> select karein.</div>";
+          mHtml += "<div class='scoreboard-scroll-wrapper'><table class='scoreboard-table'><thead><tr><th>Staff</th><th>Role</th><th>Expected</th><th>Completed</th><th>Missed / Pending</th></tr></thead><tbody>";
+          for (var m = 0; m < matchingStaff.length; m++) {
+            var ms = matchingStaff[m];
+            if ((ms.missedCount || 0) <= 0) continue;
+            mHtml += "<tr>";
+            mHtml += "<td style='font-weight:700;'>" + cockpitEsc(ms.name) + "</td>";
+            mHtml += "<td>" + cockpitEsc(ms.role) + "</td>";
+            mHtml += "<td>" + (ms.assignedCount || 0) + "</td>";
+            mHtml += "<td style='color:#15803d; font-weight:700;'>" + (ms.completedCount || 0) + "</td>";
+            mHtml += "<td style='color:#dc2626; font-weight:800;'>" + (ms.missedCount || 0) + "</td>";
+            mHtml += "</tr>";
+          }
+          mHtml += "</tbody></table></div>";
+          container.innerHTML = mHtml;
+          return;
+        }
+
+        if (rows.length === 0) {
+          container.innerHTML = "<div style='text-align:center; padding:24px; color:var(--text-muted); font-size:12.5px; background:var(--bg-subtle); border-radius:8px;'>Is filter ke liye koi tasks nahi mile.</div>";
+          return;
+        }
+
+        var tHtml = "<div class='scoreboard-scroll-wrapper'>";
+        tHtml += "<table class='scoreboard-table' style='font-size:12px;'>";
+        tHtml += "<thead><tr>";
+        tHtml += "  <th style='text-align:left;'>Staff</th>";
+        tHtml += "  <th style='text-align:left;'>Task Details</th>";
+        tHtml += "  <th>Timing</th>";
+        tHtml += "  <th>Status</th>";
+        tHtml += "  <th>Points</th>";
+        tHtml += "  <th>Proof</th>";
+        tHtml += "</tr></thead><tbody>";
+
+        for (var r = 0; r < rows.length; r++) {
+          var item = rows[r];
+          var badgeStyle = "background:#fee2e2; color:#b91c1c;";
+          var statusTxt = item.timingStatus || (item.isMissed ? "Missed" : "Completed");
+          if (item.isCompleted && item.isOnTime) {
+            badgeStyle = "background:#dcfce7; color:#15803d;";
+            statusTxt = "⏱️ On-Time";
+          } else if (item.isCompleted && item.timingStatus === 'Skipped') {
+            badgeStyle = "background:#f1f5f9; color:#475569;";
+            statusTxt = "⏭️ Skipped";
+          } else if (item.isCompleted) {
+            badgeStyle = "background:#fef3c7; color:#b45309;";
+            statusTxt = "🚨 Late";
+          } else {
+            statusTxt = item.status || "⏳ Pending";
+          }
+
+          var proofCell = "<span style='color:var(--text-subtle);'>--</span>";
+          if (item.proofLink && /^https?:\/\//i.test(item.proofLink)) {
+            proofCell = '<a href="' + cockpitEsc(item.proofLink) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; padding:3px 8px; border-radius:6px; font-weight:700; text-decoration:none; white-space:nowrap;">📷 View Photo</a>';
+          } else if (item.proofLabel && item.proofLabel !== "📷 View Photo") {
+            proofCell = '<span style="font-size:11px; color:var(--text-muted);">' + cockpitEsc(item.proofLabel) + '</span>';
+          } else if (item.proofLink) {
+            proofCell = '<span style="font-size:11px; color:var(--text-muted);">' + cockpitEsc(item.proofLink) + '</span>';
+          }
+
+          tHtml += "<tr>";
+          tHtml += "  <td style='text-align:left; white-space:nowrap;'><b>" + cockpitEsc(item.staffName) + "</b><div style='font-size:10.5px; color:var(--text-muted);'>" + cockpitEsc(item.role) + "</div></td>";
+          tHtml += "  <td style='text-align:left; min-width:180px;'><div style='font-weight:700; color:var(--text-main);'>" + cockpitEsc(item.fullTitle || item.task) + "</div><span style='font-size:10px; background:var(--bg-subtle); color:var(--text-muted); padding:1px 6px; border-radius:4px; font-weight:600;'>" + cockpitEsc(item.taskType || "Daily") + "</span></td>";
+          tHtml += "  <td style='white-space:nowrap;'><div style='font-weight:600; color:var(--text-main);'>Due: " + cockpitEsc(item.deadline || "--") + "</div><div style='font-size:10.5px; color:var(--text-muted);'>" + (item.isCompleted ? ("Done: " + cockpitEsc(item.submitTime || item.dateFormatted || "--")) : cockpitEsc(item.dateFormatted || "Pending")) + "</div></td>";
+          tHtml += "  <td><span style='" + badgeStyle + " padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; white-space:nowrap;'>" + cockpitEsc(statusTxt) + "</span></td>";
+          tHtml += "  <td style='font-weight:800; color:" + ((Number(item.points) || 0) >= 10 ? "#15803d" : ((Number(item.points) || 0) > 0 ? "#b45309" : "var(--text-muted)")) + ";'>" + (item.points || 0) + " P</td>";
+          tHtml += "  <td>" + proofCell + "</td>";
+          tHtml += "</tr>";
+        }
+        tHtml += "</tbody></table></div>";
+        container.innerHTML = tHtml;
+      }
+
+      function toggleScoreboardMatrix() {
+        var wrapper = document.getElementById("scoreboardMatrixWrapper");
+        if (!wrapper) return;
+        var isHidden = (wrapper.style.display === "none" || wrapper.style.display === "");
+        wrapper.style.display = isHidden ? "block" : "none";
+        var btn = wrapper.previousElementSibling;
+        if (btn && btn.tagName === "BUTTON") {
+          btn.innerText = isHidden
+            ? "📊 Toggle Multi-Period Scoreboard Matrix (Table View) ▴"
+            : "📊 Toggle Multi-Period Scoreboard Matrix (Table View) ▾";
+        }
       }
 
       function formatScoreCell(val, period, staffName) {
@@ -3863,35 +4292,6 @@ function renderStaffContent() {
           uploadBtn.style.display = "none"; 
           uploadBtn.disabled = false; 
           uploadBtn.innerText = "🔒 Submit Verified Proof (+10 P)"; 
-        }
-      }
-
-      function switchCompanyReportPeriod(period) {
-        var pills = document.querySelectorAll("#tabCompanyAudit .ledger-pill");
-        pills.forEach(function(p) { p.classList.remove("active"); });
-        var activePill = document.getElementById("compPill-" + period);
-        if (activePill) activePill.classList.add("active");
-        if (typeof renderCompanyReportTable === "function") {
-          renderCompanyReportTable(period);
-        }
-      }
-
-      function filterAuditTasksByStaff() {
-        if (typeof applyAuditFilters === "function") applyAuditFilters();
-      }
-
-      function filterAuditTasksByStatus(status) {
-        var pills = document.querySelectorAll("#auditFilter-all, #auditFilter-completed, #auditFilter-ontime, #auditFilter-late, #auditFilter-missed");
-        pills.forEach(function(p) { p.classList.remove("active"); });
-        var activePill = document.getElementById("auditFilter-" + status);
-        if (activePill) activePill.classList.add("active");
-        if (typeof applyAuditFilters === "function") applyAuditFilters();
-      }
-
-      function toggleScoreboardMatrix() {
-        var matrix = document.getElementById("scoreboardMatrixTable");
-        if (matrix) {
-          matrix.style.display = matrix.style.display === "none" ? "block" : "none";
         }
       }
 
