@@ -512,17 +512,19 @@ function getAllStaffScoreboard() {
 // =====================================================================
 function getTimeSlotFromDeadline(deadlineStr) {
   if (!deadlineStr || deadlineStr === 'N/A' || deadlineStr === 'Jald') return 'morning';
-  var lower = String(deadlineStr).toLowerCase();
-  var match = lower.match(/(\d{1,2}):?(\d{2})?\s*(am|pm)?/i);
+  var lower = String(deadlineStr).toLowerCase().replace(/^.*\b1899\b\s*/i, '');
+  var match = lower.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i) || lower.match(/(\d{1,2})\s*(am|pm)/i);
   if (match) {
     var h = parseInt(match[1], 10);
-    var isPm = (match[3] && match[3].toLowerCase() === 'pm');
-    var isAm = (match[3] && match[3].toLowerCase() === 'am');
+    var m = (match.length >= 4 && /^\d{2}$/.test(match[2] || '')) ? parseInt(match[2], 10) : 0;
+    var ampmRaw = (match.length >= 4 && /^\d{2}$/.test(match[2] || '')) ? match[3] : match[2];
+    var isPm = (ampmRaw && ampmRaw.toLowerCase() === 'pm');
+    var isAm = (ampmRaw && ampmRaw.toLowerCase() === 'am');
     if (isPm && h < 12) h += 12;
     if (isAm && h === 12) h = 0;
-    if (h < 11 || (h === 11 && parseInt(match[2] || 0, 10) <= 30)) return 'morning';
-    if (h < 14 || (h === 14 && parseInt(match[2] || 0, 10) <= 30)) return 'midday';
-    if (h < 17 || (h === 17 && parseInt(match[2] || 0, 10) <= 30)) return 'afternoon';
+    if (h < 11 || (h === 11 && m <= 30)) return 'morning';
+    if (h < 14 || (h === 14 && m <= 30)) return 'midday';
+    if (h < 17 || (h === 17 && m <= 30)) return 'afternoon';
     return 'closing';
   }
   return 'morning';
@@ -1147,6 +1149,7 @@ function getTasksForRole(role, staffName) {
 
   // 6. SYNCHRONIZE WITH LIVE SUBMISSIONS (TODAY FOR DAILY, THIS WEEK FOR WEEKLY, THIS MONTH FOR MONTHLY)
   taskList = syncTaskListWithSubmissions(taskList, staffClean || roleClean);
+  taskList = sortTasksChronologicallyBackend(taskList);
 
   return taskList;
 }
@@ -1157,6 +1160,31 @@ function getTasksForRole(role, staffName) {
 // Matches Daily (today), Weekly (this week), Monthly (this month) tasks
 // Ensures submitted tasks STAY COMPLETED upon page refresh!
 // =====================================================================
+function getBackendTaskSortMs(item, baseNow) {
+  var now = baseNow || new Date();
+  var deadStr = item && item.deadline ? String(item.deadline).trim() : "";
+  var parsed = parseDeadlineToDate(deadStr, now);
+  if (parsed && !isNaN(parsed.getTime())) return parsed.getTime();
+  // Fallback for tasks with missing deadline: place at end of current day
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
+}
+
+function sortTasksChronologicallyBackend(list) {
+  if (!list || list.length <= 1) return list;
+  var now = new Date();
+  var decorated = list.map(function(item, idx) {
+    var st = String(item.status || "");
+    var isDone = Boolean(item.isDone) || st.indexOf("Uploaded") !== -1 || st.indexOf("Completed") !== -1 || st.indexOf("Skipped") !== -1;
+    return { item: item, idx: idx, isDone: isDone, sortMs: getBackendTaskSortMs(item, now) };
+  });
+  decorated.sort(function(a, b) {
+    if (a.isDone !== b.isDone) return a.isDone ? 1 : -1;
+    if (a.sortMs !== b.sortMs) return a.sortMs - b.sortMs;
+    return a.idx - b.idx;
+  });
+  return decorated.map(function(d) { return d.item; });
+}
+
 function extractSubmissionPhotoUrl(rawFormula, rawVal) {
   var f = rawFormula ? rawFormula.toString().trim() : "";
   var v = rawVal ? rawVal.toString().trim() : "";
@@ -2365,7 +2393,8 @@ function getAllAdhocHistory() {
 function parseDeadlineToDate(deadlineStr, baseDate) {
   if (!deadlineStr || deadlineStr === "N/A" || deadlineStr === "Jald") return null;
   var now = baseDate || new Date();
-  var lower = String(deadlineStr).toLowerCase().trim();
+  var cleanedStr = String(deadlineStr).replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+[a-z]{3}\s+\d{1,2}\s+1899\s+/i, "").trim();
+  var lower = cleanedStr.toLowerCase().trim();
 
   var hrs = 19;
   var mins = 0;
@@ -2952,6 +2981,7 @@ function getCeoOperationsRadar() {
       });
     }
 
+    dailyTasks = sortTasksChronologicallyBackend(dailyTasks);
     totalTasksDue += dailyTasks.length;
     totalCompleted += sCompleted;
     totalOverdue += sOverdue;
