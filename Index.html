@@ -3192,8 +3192,13 @@
               if(routineList.length === 0) {
                 html += "<div style='padding:14px; background:#ffffff; border:1px solid var(--border-subtle); border-radius:8px; text-align:center; color:var(--text-muted); font-size:13px; margin-bottom:16px;'>Koi routine task nahi hai.</div>";
               } else {
-                // 🔻 DESCENDING ORDER: Newest tasks first
-                var sortedRoutine = routineList.slice().reverse();
+                // ⏰ CHRONOLOGICAL ORDER: Pending first, earliest deadline time first
+                var sortedRoutine = routineList.slice().sort(function(a, b) {
+                  var aDone = isTaskDoneStatus(a.status);
+                  var bDone = isTaskDoneStatus(b.status);
+                  if (aDone !== bDone) return aDone ? 1 : -1;
+                  return getTaskSortMs(a, a.type) - getTaskSortMs(b, b.type);
+                });
                 for(var i=0; i<sortedRoutine.length; i++) {
                   var st = sortedRoutine[i];
                   var stStatus = String(st.status || "Pending");
@@ -3221,8 +3226,14 @@
               if(adhocList.length === 0) {
                 html += "<div style='padding:14px; background:#ffffff; border:1px solid var(--border-subtle); border-radius:8px; text-align:center; color:var(--text-muted); font-size:13px;'>Inko koi extra task assign nahi hai.</div>";
               } else {
-                for(var j=0; j<adhocList.length; j++) {
-                  var at = adhocList[j];
+                var sortedAdhocProg = adhocList.slice().sort(function(a, b) {
+                  var aDone = isTaskDoneStatus(a.status);
+                  var bDone = isTaskDoneStatus(b.status);
+                  if (aDone !== bDone) return aDone ? 1 : -1;
+                  return getTaskSortMs(a, "adhoc") - getTaskSortMs(b, "adhoc");
+                });
+                for(var j=0; j<sortedAdhocProg.length; j++) {
+                  var at = sortedAdhocProg[j];
                   var atStatus = String(at.status || "Pending");
                   var isDoneA = atStatus.includes("Uploaded") || atStatus.includes("Completed") || atStatus.includes("Skipped");
                   var cColorA = atStatus.includes("Skipped") ? "#ef4444" : (isDoneA ? "#10b981" : "#f59e0b");
@@ -3379,6 +3390,33 @@
       function parseDeadline(deadlineStr) {
         if (!deadlineStr || deadlineStr === "N/A" || deadlineStr === "Jald") return null;
         return parseDeadlineToDate(deadlineStr, new Date());
+      }
+
+      function isTaskDoneStatus(status) {
+        var s = String(status || "");
+        return s.indexOf("Uploaded") !== -1 || s.indexOf("Completed") !== -1 || s.indexOf("Skipped") !== -1;
+      }
+
+      function getTaskSortMs(taskObj, fallbackType) {
+        var now = new Date();
+        var deadStr = taskObj && taskObj.deadline ? String(taskObj.deadline).trim() : "";
+        var tType = String((taskObj && taskObj.type) || fallbackType || "").toLowerCase();
+        // For Daily tasks, strictly extract time-of-day on Today so day words never skew morning->night sort
+        if (tType === "daily") {
+          var cleanedDaily = deadStr.replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+[a-z]{3}\s+\d{1,2}\s+1899\s+/i, "").trim();
+          var tm = cleanedDaily.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i) || cleanedDaily.match(/(\d{1,2})\s*(am|pm)/i);
+          if (tm) {
+            var h = parseInt(tm[1], 10);
+            var m = (tm.length >= 4 && /^\d{2}$/.test(tm[2] || "")) ? parseInt(tm[2], 10) : 0;
+            var ampm = (tm.length >= 4 && /^\d{2}$/.test(tm[2] || "")) ? (tm[3] || "") : (tm[2] || "");
+            if (ampm.toUpperCase() === "PM" && h < 12) h += 12;
+            if (ampm.toUpperCase() === "AM" && h === 12) h = 0;
+            return new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0).getTime();
+          }
+        }
+        var parsed = parseDeadlineToDate(deadStr, now);
+        if (parsed && !isNaN(parsed.getTime())) return parsed.getTime();
+        return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
       }
 
       function updateLiveTimers() {
@@ -3743,7 +3781,8 @@
       function parseDeadlineToDate(deadlineStr, baseDate) {
         if (!deadlineStr || deadlineStr === "N/A" || deadlineStr === "Jald") return null;
         var now = baseDate || new Date();
-        var lower = String(deadlineStr).toLowerCase().trim();
+        var cleanedStr = String(deadlineStr).replace(/^(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s+[a-z]{3}\s+\d{1,2}\s+1899\s+/i, "").trim();
+        var lower = cleanedStr.toLowerCase().trim();
 
         var hrs = 19;
         var mins = 0;
@@ -3921,7 +3960,9 @@ function renderStaffContent() {
           html += "  <button onclick='refreshStaffOrders()' style='background:#238636; border:none; color:white; font-size:11px; font-weight:bold; padding:6px 12px; border-radius:6px; cursor:pointer;'>🔄 Sync Status</button>";
           html += "</div>";
 
-          var activeList = orderTasks.filter(function(o){ return !o.isFullyCompleted; });
+          var activeList = orderTasks.filter(function(o){ return !o.isFullyCompleted; }).sort(function(a, b) {
+            return (Number(a.remainingMinutes) || 0) - (Number(b.remainingMinutes) || 0);
+          });
           if(activeList.length === 0) { 
             html += "<div class='card' style='text-align:center; color:var(--text-muted); padding:30px;'>🎉 Aapke role ke liye abhi koi order pending nahi hai! Saare orders processed hain.</div>"; 
             area.innerHTML = html; 
@@ -4008,6 +4049,8 @@ function renderStaffContent() {
             }
           }
 
+          pendingList.sort(function(a, b) { return getTaskSortMs(a.data, "adhoc") - getTaskSortMs(b.data, "adhoc"); });
+          completedList.sort(function(a, b) { return getTaskSortMs(a.data, "adhoc") - getTaskSortMs(b.data, "adhoc"); });
           var displayList = pendingList.concat(completedList);
 
           for(var i=0; i<displayList.length; i++) {
@@ -4089,9 +4132,30 @@ function renderStaffContent() {
             }
           }
           var cardIdx = 0;
-          // 🔻 DESCENDING ORDER: Newest task cards displayed at the top!
+          // ⏰ CHRONOLOGICAL ORDER: Pending tasks first (earliest deadline first), completed tasks below!
           var mainTaskKeys = Object.keys(groupedTasks);
-          mainTaskKeys.reverse();
+          mainTaskKeys.forEach(function(k) {
+            groupedTasks[k].sort(function(a, b) {
+              var aDone = isTaskDoneStatus(a.data.status);
+              var bDone = isTaskDoneStatus(b.data.status);
+              if (aDone !== bDone) return aDone ? 1 : -1;
+              return getTaskSortMs(a.data, currentActiveTab) - getTaskSortMs(b.data, currentActiveTab);
+            });
+          });
+          mainTaskKeys.sort(function(keyA, keyB) {
+            var grpA = groupedTasks[keyA];
+            var grpB = groupedTasks[keyB];
+            var aPending = grpA.filter(function(x) { return !isTaskDoneStatus(x.data.status); });
+            var bPending = grpB.filter(function(x) { return !isTaskDoneStatus(x.data.status); });
+            var aAllDone = (aPending.length === 0);
+            var bAllDone = (bPending.length === 0);
+            if (aAllDone !== bAllDone) return aAllDone ? 1 : -1;
+            var aRef = aPending.length > 0 ? aPending[0].data : grpA[0].data;
+            var bRef = bPending.length > 0 ? bPending[0].data : grpB[0].data;
+            var diff = getTaskSortMs(aRef, currentActiveTab) - getTaskSortMs(bRef, currentActiveTab);
+            if (diff !== 0) return diff;
+            return keyA.localeCompare(keyB);
+          });
           for (var m = 0; m < mainTaskKeys.length; m++) {
             var mainTask = mainTaskKeys[m];
             cardIdx++;
