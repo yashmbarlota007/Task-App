@@ -2415,6 +2415,13 @@
             } catch(e) {}
             document.getElementById("loginScreen").classList.add("hidden");
             var roleClean = res.role.toLowerCase().trim();
+            if (roleClean === "sales boy" || roleClean === "salesman" || roleClean === "sales man" || roleClean === "sales") {
+              try { localStorage.removeItem("taskApp_empId"); localStorage.removeItem("taskApp_empPass"); } catch(e) {}
+              loggedInUser = null;
+              document.getElementById("loginScreen").classList.remove("hidden");
+              document.getElementById("loginMsg").innerText = "Salesman / Sales Boy role ke liye Task App active nahi hai.";
+              return;
+            }
             if (roleClean === "ceo" || roleClean === "owner" || roleClean === "admin") {
               document.getElementById("adminPortal").classList.remove("hidden");
               switchAdminTab("Assign");
