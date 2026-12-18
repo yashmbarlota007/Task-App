@@ -1376,78 +1376,25 @@
         <!-- TAB 1: ASSIGN TASK (FIRST BY DEFAULT) -->
         <div id="adminTabAssign" class="card">
           <h3 style="color:var(--text-main); margin-top:0; font-size:16px;">➕ Assign Task to Staff</h3>
-          <!-- 💬 WHATSAPP-STYLE QUICK TASK COMPOSER (2-SEC ASSIGN) -->
-          <div id="waQuickTaskBox" class="wa-composer-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span style="font-size:16px;">💬</span>
-                <div>
-                  <div style="font-size:13px; font-weight:800; color:#14532d;">Quick Task (WhatsApp Style)</div>
-                  <div style="font-size:10.5px; color:#166534;">Staff tap karein, task type/speak karein aur Send ➤ dabayein</div>
-                </div>
-              </div>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <button type="button" id="waFullFormToggleChip" onclick="toggleFullAssignForm()" class="wa-chip" style="padding:3px 9px; font-size:10.5px; border-color:#86efac; color:#166534;" title="Open Daily/Weekly/Monthly/SOP Form">⚙️ Full Form ▾</button>
-                <button type="button" id="waCollapseBtn" onclick="toggleWaQuickComposer()" class="wa-chip" style="padding:3px 9px; font-size:11px; border-color:#86efac;">▴</button>
-              </div>
+          <!-- 💬 WHATSAPP-STYLE QUICK TASK BAR (CLEAN) -->
+          <div id="waQuickTaskBox" class="wa-composer-box" style="padding:10px; margin-bottom:10px;">
+            <!-- @Mention / Quick Staff Picker (Hidden unless @ typed or Send clicked without staff) -->
+            <div id="waMentionPopup" class="wa-chip-row" style="display:none; margin-bottom:6px; background:#ffffff; padding:6px 8px; border-radius:10px; border:1px solid #bbf7d0; align-items:center;"></div>
+
+            <!-- Optional Attached Photo Indicator (Hidden unless photo selected) -->
+            <div id="waPhotoAttachBar" style="display:none; margin-bottom:6px; font-size:11px; color:#166534; font-weight:700;"></div>
+
+            <!-- Clean WhatsApp Input Bar Only -->
+            <div class="wa-input-pill">
+              <input type="file" id="waQuickPhotoInput" accept="image/*" multiple style="display:none;" onchange="onWaPhotoSelected()">
+              <button type="button" class="wa-icon-btn" onclick="document.getElementById('waQuickPhotoInput').click()" title="Attach Photo / Screenshot">📎</button>
+              <textarea id="waQuickTaskInput" rows="1" placeholder="Message likhein (@naam task 5pm)..." oninput="onWaTaskInputChange()" onkeydown="onWaTaskKeyDown(event)" style="flex:1; border:none; outline:none; background:transparent; font-size:14px; line-height:1.4; color:var(--text-main); resize:none; margin:0; padding:7px 4px; min-height:24px; max-height:92px; overflow-y:hidden; font-family:inherit; box-shadow:none;"></textarea>
+              <button type="button" id="waVoiceBtn" class="wa-icon-btn" onclick="toggleWaVoiceDictation()" title="Speak Task (Voice)">🎤</button>
+              <button type="button" id="waQuickSendBtn" class="wa-send-btn" onclick="sendWaQuickTask()" title="Send Task">➤</button>
             </div>
-  
-            <div id="waQuickComposerBody">
-              <!-- Row 1: 1-Tap Staff Chips -->
-              <div id="waStaffChipsRow" class="wa-chip-row" style="margin-bottom:6px;">
-                <span style="font-size:11px; color:#166534;">Loading staff...</span>
-              </div>
-  
-              <!-- Row 2: Mode + Quick Time Chips -->
-              <div class="wa-chip-row" style="margin-bottom:6px;">
-                <button type="button" id="waFreq-onetime" class="wa-chip time-active" onclick="selectWaFreqChip('onetime')">⚡ Ek Baar</button>
-                <button type="button" id="waFreq-daily" class="wa-chip" onclick="selectWaFreqChip('daily')">📅 Roz (Daily)</button>
-                <button type="button" id="waFreq-weekly" class="wa-chip" onclick="selectWaFreqChip('weekly')">📆 Weekly</button>
-                <span style="border-left:1px solid #86efac; margin:2px 2px;"></span>
-                <button type="button" id="waTime-jald" class="wa-chip time-active" onclick="selectWaTimeChip('jald')">⚡ Jald</button>
-                <button type="button" id="waTime-2h" class="wa-chip" onclick="selectWaTimeChip('2h')">⏱️ +2 Hrs</button>
-                <button type="button" id="waTime-13:00" class="wa-chip" onclick="selectWaTimeChip('13:00')">🕐 1 PM</button>
-                <button type="button" id="waTime-16:00" class="wa-chip" onclick="selectWaTimeChip('16:00')">🕓 4 PM</button>
-                <button type="button" id="waTime-19:00" class="wa-chip" onclick="selectWaTimeChip('19:00')">🕖 7 PM</button>
-                <button type="button" id="waTime-custom" class="wa-chip" onclick="selectWaTimeChip('custom')">📅 Pick</button>
-              </div>
-  
-              <!-- Optional Weekly Day Chips (Visible only on Weekly) -->
-              <div id="waWeeklyDayRow" class="wa-chip-row" style="display:none; margin-bottom:6px;">
-                <button type="button" class="wa-chip time-active" id="waDay-Monday" onclick="selectWaWeekDay('Monday')">Mon</button>
-                <button type="button" class="wa-chip" id="waDay-Tuesday" onclick="selectWaWeekDay('Tuesday')">Tue</button>
-                <button type="button" class="wa-chip" id="waDay-Wednesday" onclick="selectWaWeekDay('Wednesday')">Wed</button>
-                <button type="button" class="wa-chip" id="waDay-Thursday" onclick="selectWaWeekDay('Thursday')">Thu</button>
-                <button type="button" class="wa-chip" id="waDay-Friday" onclick="selectWaWeekDay('Friday')">Fri</button>
-                <button type="button" class="wa-chip" id="waDay-Saturday" onclick="selectWaWeekDay('Saturday')">Sat</button>
-                <button type="button" class="wa-chip" id="waDay-Sunday" onclick="selectWaWeekDay('Sunday')">Sun</button>
-              </div>
-  
-              <!-- Optional Custom Time Picker -->
-              <div id="waCustomTimeWrap" style="display:none; margin-bottom:6px;">
-                <input type="time" id="waCustomTimeInput" value="18:00" onchange="updateWaParsedPreview()" style="padding:5px 10px; font-size:12px; margin:0; width:auto;">
-              </div>
-  
-              <!-- @Mention Suggestions Bar -->
-              <div id="waMentionPopup" class="wa-chip-row" style="display:none; margin-bottom:6px; background:#ffffff; padding:5px 8px; border-radius:10px; border:1px solid #bbf7d0;"></div>
-  
-              <!-- Live Parsed Preview Pill -->
-              <div id="waParsedPreview" style="font-size:11px; color:#166534; font-weight:700; margin-bottom:6px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                <span>👆 Upar Staff chunein ya @naam likhein</span>
-              </div>
-  
-              <!-- WhatsApp Input Bar -->
-              <div class="wa-input-pill">
-                <input type="file" id="waQuickPhotoInput" accept="image/*" multiple style="display:none;" onchange="onWaPhotoSelected()">
-                <button type="button" class="wa-icon-btn" onclick="document.getElementById('waQuickPhotoInput').click()" title="Attach Photo / Screenshot">📎</button>
-                <textarea id="waQuickTaskInput" rows="1" placeholder="Type task (e.g. @Shubham inventory check 5pm)..." oninput="onWaTaskInputChange()" onkeydown="onWaTaskKeyDown(event)" style="flex:1; border:none; outline:none; background:transparent; font-size:13.5px; line-height:1.38; color:var(--text-main); resize:none; margin:0; padding:7px 4px; min-height:26px; max-height:92px; overflow-y:hidden; font-family:inherit; box-shadow:none;"></textarea>
-                <button type="button" id="waVoiceBtn" class="wa-icon-btn" onclick="toggleWaVoiceDictation()" title="Speak Task (Voice)">🎤</button>
-                <button type="button" id="waQuickSendBtn" class="wa-send-btn" onclick="sendWaQuickTask()" title="Send Task">➤</button>
-              </div>
-  
-              <!-- Recent Sent WhatsApp-Style Bubbles -->
-              <div id="waSentFeed"></div>
-            </div>
+
+            <!-- Recent Sent WhatsApp-Style Bubbles -->
+            <div id="waSentFeed"></div>
           </div>
           <div style="margin-top:8px; margin-bottom:10px;">
             <button type="button" id="toggleFullAssignBtn" onclick="toggleFullAssignForm()" class="btn-outline" style="width:100%; padding:9px 12px; font-size:12px; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
@@ -2554,94 +2501,26 @@
       }
 
       // =====================================================================
-      // 💬 WHATSAPP-STYLE QUICK TASK COMPOSER & SMART HINGLISH PARSER
+      // 💬 WHATSAPP-STYLE QUICK TASK COMPOSER (CLEAN BAR + @MENTION)
       // =====================================================================
       var waAdminTargets = [];
-      var waSelectedStaffVal = "";
-      var waSelectedFreq = "onetime";
-      var waSelectedTimeMode = "jald";
-      var waSelectedWeekDay = "Monday";
       var waSpeechRec = null;
       var waSentSeq = 0;
-
-      function toggleWaQuickComposer() {
-        var body = document.getElementById("waQuickComposerBody");
-        var btn = document.getElementById("waCollapseBtn");
-        if (!body) return;
-        var isHidden = body.style.display === "none";
-        body.style.display = isHidden ? "block" : "none";
-        if (btn) btn.innerText = isHidden ? "▴" : "▾";
-      }
+      var waAwaitingRecipientPick = false;
 
       function renderWaAdminStaffChips(list) {
         waAdminTargets = [];
-        var row = document.getElementById("waStaffChipsRow");
-        if (!row) return;
         var items = (list || []).filter(function(item) { return item && !item.includes("----"); });
         items.sort(function(a, b) {
           var rank = function(x) { return x.includes("All Staff") ? 0 : (x.includes("👤") ? 1 : 2); };
           return rank(a) - rank(b);
         });
-        var html = "";
         for (var i = 0; i < items.length; i++) {
           var val = items[i];
           var clean = val.replace("👤 ", "").replace("🏢 Team: ", "").replace("👥 ", "").trim();
-          var shortLabel = val.includes("All Staff") ? "👥 All Staff" : (val.includes("🏢") ? ("🏢 " + clean) : clean.split(" ")[0]);
+          var shortLabel = val.includes("All Staff") ? "All Staff" : clean.split(" ")[0];
           waAdminTargets.push({ value: val, clean: clean, shortLabel: shortLabel, isAll: val.includes("All Staff"), isTeam: val.includes("🏢") });
-          var encV = encodeURIComponent(val).replace(/'/g, "%27");
-          var isAct = (waSelectedStaffVal === val);
-          html += "<button type='button' class='wa-chip " + (isAct ? "active" : "") + "' data-staff-val='" + cockpitEsc(val) + "' onclick=\"selectWaStaffChip('" + encV + "')\">" + cockpitEsc(shortLabel) + "</button>";
         }
-        row.innerHTML = html || "<span style='font-size:11px; color:var(--text-muted);'>No staff found</span>";
-        updateWaParsedPreview();
-      }
-
-      function selectWaStaffChip(encodedVal) {
-        var val = "";
-        try { val = decodeURIComponent(encodedVal || ""); } catch(e) { val = encodedVal || ""; }
-        waSelectedStaffVal = (waSelectedStaffVal === val) ? "" : val;
-        syncWaStaffChipHighlight();
-        updateWaParsedPreview();
-      }
-
-      function syncWaStaffChipHighlight() {
-        var btns = document.querySelectorAll("#waStaffChipsRow .wa-chip");
-        for (var i = 0; i < btns.length; i++) {
-          var bVal = btns[i].getAttribute("data-staff-val") || "";
-          if (bVal === waSelectedStaffVal && waSelectedStaffVal !== "") btns[i].classList.add("active");
-          else btns[i].classList.remove("active");
-        }
-      }
-
-      function selectWaFreqChip(freq) {
-        waSelectedFreq = freq || "onetime";
-        ["onetime", "daily", "weekly"].forEach(function(f) {
-          var el = document.getElementById("waFreq-" + f);
-          if (el) { if (f === waSelectedFreq) el.classList.add("time-active"); else el.classList.remove("time-active"); }
-        });
-        var wkRow = document.getElementById("waWeeklyDayRow");
-        if (wkRow) wkRow.style.display = (waSelectedFreq === "weekly") ? "flex" : "none";
-        updateWaParsedPreview();
-      }
-
-      function selectWaTimeChip(mode) {
-        waSelectedTimeMode = mode || "jald";
-        var chips = document.querySelectorAll('[id^="waTime-"]');
-        for (var i = 0; i < chips.length; i++) chips[i].classList.remove("time-active");
-        var act = document.getElementById("waTime-" + waSelectedTimeMode);
-        if (act) act.classList.add("time-active");
-        var cw = document.getElementById("waCustomTimeWrap");
-        if (cw) cw.style.display = (waSelectedTimeMode === "custom") ? "block" : "none";
-        updateWaParsedPreview();
-      }
-
-      function selectWaWeekDay(day) {
-        waSelectedWeekDay = day || "Monday";
-        var dBtns = document.querySelectorAll('#waWeeklyDayRow .wa-chip');
-        for (var i = 0; i < dBtns.length; i++) dBtns[i].classList.remove("time-active");
-        var act = document.getElementById("waDay-" + waSelectedWeekDay);
-        if (act) act.classList.add("time-active");
-        updateWaParsedPreview();
       }
 
       function matchWaStaffByKeyword(kw, targets) {
@@ -2652,7 +2531,6 @@
           var allMatch = targets.find(function(t) { return t.isAll; });
           if (allMatch) return allMatch;
         }
-        // Prefer exact first name or team name match, then prefix match
         var exact = targets.find(function(t) {
           var first = t.clean.toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, "");
           return first === low || t.clean.toLowerCase().replace(/[^a-z0-9]/g, "") === low;
@@ -2680,14 +2558,13 @@
         return mon + " " + dd + ", " + yr + ", " + hh + ":" + mm + " " + ampm;
       }
 
-      function parseWaTaskInput(rawText, targets, lockedStaffVal, selectedFreq, selectedTimeMode, customTimeVal, selectedWeekDay) {
+      function parseWaTaskInput(rawText, targets, forcedStaffVal) {
         var text = String(rawText || "").trim();
-        var targetVal = lockedStaffVal || "";
-        var freq = selectedFreq || "onetime";
+        var targetVal = forcedStaffVal || "";
+        var freq = "onetime";
         var detectedTime24 = "";
         var isTomorrow = false;
 
-        // 1. Parse explicit @mention anywhere in message
         var atMatch = text.match(/(?:^|\s)@([A-Za-z0-9_]+)/);
         if (atMatch) {
           var foundAt = matchWaStaffByKeyword(atMatch[1], targets);
@@ -2696,7 +2573,6 @@
             text = text.replace(atMatch[0], " ").replace(/\s+/g, " ").trim();
           }
         } else if (!targetVal && text) {
-          // Check if first word names a staff member cleanly
           var words = text.split(/\s+/);
           if (words.length >= 2) {
             var foundLead = matchWaStaffByKeyword(words[0], targets);
@@ -2707,19 +2583,15 @@
           }
         }
 
-        // 2. Frequency hints in Hinglish ("har roz", "daily")
         if (/\b(har\s*roz|daily)\b/i.test(text)) {
           freq = "daily";
           text = text.replace(/\b(har\s*roz|daily)\b/ig, " ").replace(/\s+/g, " ").trim();
         }
-
-        // 3. Tomorrow ("kal", "tomorrow")
         if (/\b(kal|tomorrow)\b/i.test(text)) {
           isTomorrow = true;
           text = text.replace(/\b(kal|tomorrow)\b/ig, " ").replace(/\s+/g, " ").trim();
         }
 
-        // 4. Time expression ("4pm", "4:30 pm", "16:30", "11 baje")
         var tm12 = text.match(/(?:\b(?:at|by|tak)\s+)?\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b(?:\s*tak)?/i);
         var tm24 = !tm12 && text.match(/(?:\b(?:at|by|tak)\s+)?\b([01]?\d|2[0-3]):(\d{2})\b(?:\s*tak)?/i);
         var tmBaje = !tm12 && !tm24 && text.match(/\b(\d{1,2})\s*baje\b(?:\s*(?:subah|dopahar|shaam))?/i);
@@ -2743,112 +2615,106 @@
           text = text.replace(tmBaje[0], " ").replace(/\s+/g, " ").trim();
         }
 
-        // Resolve deadlineStr & timeSlot
         var now = new Date();
         var deadlineStr = "Jald";
         var timeSlot = "adhoc";
-        var timeToUse24 = detectedTime24 || (selectedTimeMode === "custom" ? (customTimeVal || "18:00") : (/^\d{2}:\d{2}$/.test(selectedTimeMode || "") ? selectedTimeMode : ""));
-
         if (freq === "daily") {
-          var dTime24 = timeToUse24 || "19:00";
-          if (selectedTimeMode === "2h" && !detectedTime24) {
-            var d2 = new Date(now.getTime() + 2 * 3600000);
-            dTime24 = (d2.getHours() < 10 ? "0" + d2.getHours() : d2.getHours()) + ":" + (d2.getMinutes() < 10 ? "0" + d2.getMinutes() : d2.getMinutes());
-          }
+          var dTime24 = detectedTime24 || "19:00";
           deadlineStr = typeof formatTime24to12 === "function" ? formatTime24to12(dTime24) : dTime24;
           var hNum = parseInt(dTime24.split(":")[0], 10);
           timeSlot = hNum < 12 ? "Morning" : (hNum < 14 ? "Midday" : (hNum < 17 ? "Afternoon" : "Closing"));
-        } else if (freq === "weekly") {
-          var wTime24 = timeToUse24 || "18:00";
-          var wTime12 = typeof formatTime24to12 === "function" ? formatTime24to12(wTime24) : wTime24;
-          deadlineStr = (selectedWeekDay || "Monday") + ", " + wTime12;
-          timeSlot = "closing";
-        } else {
-          if (timeToUse24) {
-            var parts = timeToUse24.split(":");
-            var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (isTomorrow ? 1 : 0), parseInt(parts[0], 10), parseInt(parts[1], 10), 0);
-            deadlineStr = formatDateObjFriendly(dt);
-          } else if (selectedTimeMode === "2h") {
-            var dt2 = new Date(now.getTime() + 2 * 3600000);
-            deadlineStr = formatDateObjFriendly(dt2);
-          } else if (isTomorrow) {
-            var dtTmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 18, 0, 0);
-            deadlineStr = formatDateObjFriendly(dtTmr);
-          }
+        } else if (detectedTime24) {
+          var parts = detectedTime24.split(":");
+          var dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() + (isTomorrow ? 1 : 0), parseInt(parts[0], 10), parseInt(parts[1], 10), 0);
+          deadlineStr = formatDateObjFriendly(dt);
+        } else if (isTomorrow) {
+          var dtTmr = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 18, 0, 0);
+          deadlineStr = formatDateObjFriendly(dtTmr);
         }
 
-        var freqBackend = freq === "daily" ? "Daily" : (freq === "weekly" ? "Weekly" : "Extra (One Time)");
         var targetObj = targets.find(function(t) { return t.value === targetVal; });
         return {
           targetVal: targetVal,
           targetLabel: targetObj ? targetObj.clean : (targetVal ? targetVal.replace(/^[^A-Za-z]+/, "") : ""),
           title: text,
           freq: freq,
-          freqBackend: freqBackend,
+          freqBackend: freq === "daily" ? "Daily" : "Extra (One Time)",
           deadlineStr: deadlineStr,
           timeSlot: timeSlot
         };
       }
 
+      function showWaMentionPopup(filterQuery, isSendPrompt) {
+        var popup = document.getElementById("waMentionPopup");
+        if (!popup || waAdminTargets.length === 0) return;
+        var q = (filterQuery || "").toLowerCase();
+        var matches = waAdminTargets.filter(function(t) { return !q || t.clean.toLowerCase().indexOf(q) !== -1; });
+        if (matches.length === 0) { popup.style.display = "none"; return; }
+        var pHtml = isSendPrompt ? "<span style='font-size:11px; font-weight:700; color:#b45309; flex-shrink:0; margin-right:4px;'>Kisko? 👇</span>" : "";
+        for (var i = 0; i < matches.length; i++) {
+          var mt = matches[i];
+          var encV = encodeURIComponent(mt.value).replace(/'/g, "%27");
+          var lbl = mt.isAll ? "👥 All Staff" : (mt.isTeam ? ("🏢 " + mt.clean) : ("@" + mt.shortLabel));
+          pHtml += "<button type='button' class='wa-chip' onclick=\"pickWaMention('" + encV + "')\">" + cockpitEsc(lbl) + "</button>";
+        }
+        popup.innerHTML = pHtml;
+        popup.style.display = "flex";
+      }
+
       function onWaTaskInputChange() {
+        waAwaitingRecipientPick = false;
         var inp = document.getElementById("waQuickTaskInput");
         var popup = document.getElementById("waMentionPopup");
         if (inp) {
           inp.style.height = "auto";
-          inp.style.height = Math.min(80, inp.scrollHeight) + "px";
+          inp.style.height = Math.min(92, Math.max(24, inp.scrollHeight)) + "px";
         }
         if (inp && popup) {
           var val = inp.value || "";
           var mAt = val.match(/(?:^|\s)@([A-Za-z0-9_]*)$/);
-          if (mAt && waAdminTargets.length > 0) {
-            var q = mAt[1].toLowerCase();
-            var matches = waAdminTargets.filter(function(t) { return !q || t.clean.toLowerCase().indexOf(q) !== -1; });
-            if (matches.length > 0) {
-              var pHtml = "";
-              for (var i = 0; i < matches.length; i++) {
-                var mt = matches[i];
-                var encV = encodeURIComponent(mt.value).replace(/'/g, "%27");
-                pHtml += "<button type='button' class='wa-chip' onclick=\"pickWaMention('" + encV + "')\">@" + cockpitEsc(mt.shortLabel.replace(/^[^A-Za-z]+/, "")) + "</button>";
-              }
-              popup.innerHTML = pHtml;
-              popup.style.display = "flex";
-            } else { popup.style.display = "none"; }
-          } else { popup.style.display = "none"; }
+          if (mAt) showWaMentionPopup(mAt[1], false);
+          else popup.style.display = "none";
         }
-        updateWaParsedPreview();
       }
 
       function pickWaMention(encodedVal) {
         var val = "";
         try { val = decodeURIComponent(encodedVal || ""); } catch(e) { val = encodedVal || ""; }
-        waSelectedStaffVal = val;
-        syncWaStaffChipHighlight();
-        var inp = document.getElementById("waQuickTaskInput");
-        if (inp) {
-          inp.value = (inp.value || "").replace(/(?:^|\s)@[A-Za-z0-9_]*$/, " ").replace(/^\s+/, "");
-          inp.focus();
-        }
         var popup = document.getElementById("waMentionPopup");
         if (popup) popup.style.display = "none";
-        updateWaParsedPreview();
+
+        if (waAwaitingRecipientPick) {
+          waAwaitingRecipientPick = false;
+          sendWaQuickTask(val);
+          return;
+        }
+
+        var targetObj = waAdminTargets.find(function(t) { return t.value === val; });
+        var mentionToken = targetObj ? ("@" + (targetObj.isAll ? "All" : targetObj.shortLabel.replace(/\s+/g, ""))) : "";
+        var inp = document.getElementById("waQuickTaskInput");
+        if (inp && mentionToken) {
+          inp.value = (inp.value || "").replace(/(?:^|\s)@[A-Za-z0-9_]*$/, function(m) { return (m.charAt(0) === " " ? " " : "") + mentionToken + " "; });
+          inp.focus();
+        }
       }
 
       function onWaPhotoSelected() {
-        updateWaParsedPreview();
+        var photoInp = document.getElementById("waQuickPhotoInput");
+        var bar = document.getElementById("waPhotoAttachBar");
+        if (!bar) return;
+        var cnt = (photoInp && photoInp.files) ? photoInp.files.length : 0;
+        if (cnt > 0) {
+          bar.innerHTML = "📷 " + cnt + " Photo attached <button type='button' onclick=\"clearWaQuickPhoto()\" style='background:none; border:none; color:#dc2626; font-weight:800; cursor:pointer; padding:0 4px;'>✕</button>";
+          bar.style.display = "block";
+        } else {
+          bar.style.display = "none";
+        }
       }
 
-      function updateWaParsedPreview() {
-        var prevEl = document.getElementById("waParsedPreview");
-        if (!prevEl) return;
-        var raw = (document.getElementById("waQuickTaskInput") || {}).value || "";
-        var cTime = (document.getElementById("waCustomTimeInput") || {}).value || "18:00";
-        var parsed = parseWaTaskInput(raw, waAdminTargets, waSelectedStaffVal, waSelectedFreq, waSelectedTimeMode, cTime, waSelectedWeekDay);
+      function clearWaQuickPhoto() {
         var photoInp = document.getElementById("waQuickPhotoInput");
-        var photoCnt = (photoInp && photoInp.files) ? photoInp.files.length : 0;
-        var toHtml = parsed.targetLabel ? ("To: <b>" + cockpitEsc(parsed.targetLabel) + "</b>") : "<span style='color:#b45309;'>👆 Staff chip tap karein ya @naam likhein</span>";
-        var modeTxt = parsed.freq === "daily" ? "📅 Daily" : (parsed.freq === "weekly" ? "📆 Weekly" : "⚡ One-Time");
-        var photoTxt = photoCnt > 0 ? (" • 📷 " + photoCnt + " Photo") : "";
-        prevEl.innerHTML = "<span>" + toHtml + "</span> • <span>" + modeTxt + "</span> • <span>⏰ " + cockpitEsc(parsed.deadlineStr) + "</span>" + photoTxt;
+        if (photoInp) photoInp.value = "";
+        onWaPhotoSelected();
       }
 
       function onWaTaskKeyDown(e) {
@@ -2889,33 +2755,34 @@
         try { waSpeechRec.start(); } catch(e) { if (btn) btn.classList.remove("recording"); waSpeechRec = null; }
       }
 
-      function sendWaQuickTask() {
+      function sendWaQuickTask(forcedStaffVal) {
         var inp = document.getElementById("waQuickTaskInput");
         var raw = inp ? inp.value.trim() : "";
-        var cTime = (document.getElementById("waCustomTimeInput") || {}).value || "18:00";
-        var parsed = parseWaTaskInput(raw, waAdminTargets, waSelectedStaffVal, waSelectedFreq, waSelectedTimeMode, cTime, waSelectedWeekDay);
-
-        if (!parsed.targetVal) {
-          alert("Pehle upar se Staff chip tap karein ya @naam likhein (jaise @Shubham task)");
+        if (!raw) {
           if (inp) inp.focus();
           return;
         }
+        var parsed = parseWaTaskInput(raw, waAdminTargets, forcedStaffVal || "");
+
+        if (!parsed.targetVal) {
+          waAwaitingRecipientPick = true;
+          showWaMentionPopup("", true);
+          return;
+        }
         if (!parsed.title) {
-          alert("Task likhein (jaise Stock check karo)");
+          alert("Task likhein (jaise @Shubham Stock check karo)");
           if (inp) inp.focus();
           return;
         }
 
         var photoInp = document.getElementById("waQuickPhotoInput");
         var files = (photoInp && photoInp.files) ? Array.prototype.slice.call(photoInp.files) : [];
-        var subDesc = parsed.freq === "weekly" ? ("Scheduled: Har " + waSelectedWeekDay + " (Weekly)") : "";
 
-        // Immediately clear box (WhatsApp instant feel) and append optimistic sent bubble
         if (inp) { inp.value = ""; inp.style.height = "auto"; }
         if (photoInp) photoInp.value = "";
+        onWaPhotoSelected();
         var popup = document.getElementById("waMentionPopup");
         if (popup) popup.style.display = "none";
-        updateWaParsedPreview();
 
         var bubbleId = "waBubble_" + (++waSentSeq);
         var feed = document.getElementById("waSentFeed");
@@ -2923,7 +2790,7 @@
           var bHtml = "<div id='" + bubbleId + "' class='wa-bubble'>";
           bHtml += "  <div style='display:flex; justify-content:space-between; gap:8px;'><b>You ➔ " + cockpitEsc(parsed.targetLabel) + "</b><span id='" + bubbleId + "_tick' style='font-size:10.5px; color:#15803d; font-weight:700;'>🕒 Sending...</span></div>";
           bHtml += "  <div style='font-weight:700; color:var(--text-main); margin:2px 0;'>" + cockpitEsc(parsed.title) + "</div>";
-          bHtml += "  <div style='font-size:10.5px; color:#166534;'>" + (parsed.freq === "daily" ? "📅 Daily" : (parsed.freq === "weekly" ? "📆 Weekly" : "⚡ One-Time")) + " • ⏰ " + cockpitEsc(parsed.deadlineStr) + (files.length > 0 ? (" • 📷 " + files.length) : "") + "</div>";
+          bHtml += "  <div style='font-size:10.5px; color:#166534;'>" + (parsed.freq === "daily" ? "📅 Daily" : "⚡ One-Time") + " • ⏰ " + cockpitEsc(parsed.deadlineStr) + (files.length > 0 ? (" • 📷 " + files.length) : "") + "</div>";
           bHtml += "</div>";
           feed.insertAdjacentHTML("afterbegin", bHtml);
           while (feed.children.length > 3) feed.removeChild(feed.lastElementChild);
@@ -2946,7 +2813,7 @@
           }).withFailureHandler(function(err) {
             var tElErr = document.getElementById(bubbleId + "_tick");
             if (tElErr) { tElErr.style.color = "#dc2626"; tElErr.innerText = "❌ Failed"; }
-          }).assignTaskPermanently(parsed.targetVal, parsed.freqBackend, parsed.title, subDesc, parsed.deadlineStr, parsed.timeSlot, "", finalPhotos, "High", "");
+          }).assignTaskPermanently(parsed.targetVal, parsed.freqBackend, parsed.title, "", parsed.deadlineStr, parsed.timeSlot, "", finalPhotos, "High", "");
         }
 
         if (files.length > 0 && typeof compressImageFileToPayload === "function") {
@@ -3034,12 +2901,10 @@
       function toggleFullAssignForm(forceOpen) {
         var wrap = document.getElementById("fullAssignFormWrapper");
         var arrow = document.getElementById("fullAssignArrow");
-        var chip = document.getElementById("waFullFormToggleChip");
         if (!wrap) return;
         var willOpen = (forceOpen === true) ? true : (wrap.style.display === "none");
         wrap.style.display = willOpen ? "block" : "none";
         if (arrow) arrow.innerText = willOpen ? "▴" : "▾";
-        if (chip) chip.innerText = willOpen ? "⚙️ Full Form ▴" : "⚙️ Full Form ▾";
         if (willOpen && forceOpen === true && typeof wrap.scrollIntoView === "function") {
           try { wrap.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e) {}
         }
