@@ -109,6 +109,9 @@ function verifyLogin(empId, password) {
 
   if (matchedEmpName !== "") {
     var role = getStaffRoleByName(matchedEmpName);
+    if (isExcludedSalesRole(role)) {
+      return { success: false, message: "Salesman / Sales Boy role ke liye Task App nahi hai." };
+    }
     try {
       var staffSh = ss.getSheetByName(matchedEmpName);
       if (!staffSh) {
@@ -119,6 +122,11 @@ function verifyLogin(empId, password) {
     return { success: true, name: matchedEmpName, role: role, scores: scores };
   }
   return { success: false, message: "Galat Employee ID ya Password!" };
+}
+
+function isExcludedSalesRole(role) {
+  var r = String(role || "").toLowerCase().trim();
+  return r === "sales boy" || r === "salesman" || r === "sales man" || r === "sales";
 }
 
 function getStaffListForAdmin() {
@@ -132,6 +140,7 @@ function getStaffListForAdmin() {
   for (var i = 1; i < allData.length; i++) {
     var name = allData[i][1] ? allData[i][1].toString().trim() : "";
     var role = allData[i][5] ? allData[i][5].toString().trim() : (allData[i][4] ? allData[i][4].toString().trim() : "");
+    if (isExcludedSalesRole(role)) continue;
     if (name !== "" && list.indexOf("👤 " + name) === -1) list.push("👤 " + name);
     if (role !== "" && role.toLowerCase() !== "owner" && role.toLowerCase() !== "ceo" && role.toLowerCase() !== "admin" && roles.indexOf("🏢 Team: " + role) === -1) {
       roles.push("🏢 Team: " + role);
@@ -155,6 +164,7 @@ function getStaffListForOneTimeAssign() {
   for (var i = 1; i < allData.length; i++) {
     var name = allData[i][1] ? allData[i][1].toString().trim() : "";
     var role = allData[i][5] ? allData[i][5].toString().trim() : (allData[i][4] ? allData[i][4].toString().trim() : "Staff");
+    if (isExcludedSalesRole(role)) continue;
     var rClean = role.toLowerCase();
     if (name && !seenStaff[name.toLowerCase()]) {
       seenStaff[name.toLowerCase()] = true;
@@ -391,7 +401,7 @@ function getAllStaffScoreboard() {
   for (var i = 1; i < mData.length; i++) {
     var name = mData[i][1] ? mData[i][1].toString().trim() : "";
     var role = mData[i][5] ? mData[i][5].toString().trim() : (mData[i][4] ? mData[i][4].toString().trim() : "Staff");
-    if (name && role.toLowerCase() !== "owner" && role.toLowerCase() !== "ceo" && role.toLowerCase() !== "admin" && !staffMap[name.toUpperCase()]) {
+    if (name && role.toLowerCase() !== "owner" && role.toLowerCase() !== "ceo" && role.toLowerCase() !== "admin" && !isExcludedSalesRole(role) && !staffMap[name.toUpperCase()]) {
       staffMap[name.toUpperCase()] = {
         name: name, role: role,
         daily: 0, weekly: 0, lastWeek: 0, monthly: 0, lastMonth: 0, currentQuarter: 0, lastQuarter: 0, yearly: 0
@@ -1808,6 +1818,9 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
   var cleanName = assigneeInfo.replace("🏢 Team: ", "").replace("👤 ", "").replace("👥 ", "").trim();
   var isAllStaff = assigneeInfo.includes("👥 All Staff") || cleanName.toLowerCase() === "all staff" || cleanName.toLowerCase() === "all";
   var isTeam = assigneeInfo.includes("🏢 Team: ");
+  if (!isAllStaff && (isExcludedSalesRole(cleanName) || (!isTeam && isExcludedSalesRole(getStaffRoleByName(cleanName))))) {
+    return "Error: Salesman / Sales Boy ke liye Task App active nahi hai!";
+  }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
 
   // 1. Save reference photos to Drive if any (uses pre-uploaded URL, local DriveApp, or Task-App Drive relay)
@@ -1877,7 +1890,7 @@ function assignTaskPermanently(assigneeInfo, taskTypeVal, taskName, subTask, dea
         var sName = mData[m][1] ? mData[m][1].toString().trim() : "";
         var sRole = mData[m][5] ? mData[m][5].toString().trim() : (mData[m][4] ? mData[m][4].toString().trim() : "Staff");
         var rLow = sRole.toLowerCase();
-        if (sName && rLow !== "owner" && rLow !== "ceo" && rLow !== "admin") {
+        if (sName && rLow !== "owner" && rLow !== "ceo" && rLow !== "admin" && !isExcludedSalesRole(sRole)) {
           appendToTargetSheet(sName, sRole);
           if (targetsAppended.indexOf(sName) === -1) targetsAppended.push(sName);
         }
@@ -1953,6 +1966,10 @@ function assignOneTimeTaskByStaff(assignerName, assigneeInfo, taskTitle, problem
   }
 
   var targetName = String(assigneeInfo).replace("🏢 Team: ", "").replace("👤 ", "").replace("👥 ", "").trim();
+  var isOtTeam = String(assigneeInfo).indexOf("🏢 Team:") !== -1;
+  if (isExcludedSalesRole(targetName) || (!isOtTeam && isExcludedSalesRole(getStaffRoleByName(targetName)))) {
+    return { success: false, message: "❌ Salesman / Sales Boy ko task assign nahi kiya ja sakta." };
+  }
   if (!targetName || targetName.toLowerCase() === "all" || targetName.toLowerCase() === "all staff") {
     return { success: false, message: "❌ Kripya kisi ek colleague ya specific team ko chunein." };
   }
@@ -2544,6 +2561,7 @@ function getCeoCompletedTasksFeed(limit) {
 
     var staffName = data[i][1] ? data[i][1].toString().trim() : "Staff";
     var role = data[i][2] ? data[i][2].toString().trim() : "Staff";
+    if (isExcludedSalesRole(role)) continue;
     var taskType = data[i][3] ? data[i][3].toString().trim() : "Daily";
     var task = data[i][4] ? data[i][4].toString().trim() : "";
     var subTask = data[i][5] ? data[i][5].toString().trim() : "";
@@ -2903,7 +2921,7 @@ function getCeoOperationsRadar() {
     var role = mData[i][5] ? mData[i][5].toString().trim() : (mData[i][4] ? mData[i][4].toString().trim() : "Staff");
     var phone = mData[i][2] ? mData[i][2].toString().trim() : "";
     var rLower = role.toLowerCase();
-    if (name && rLower !== "owner" && rLower !== "ceo" && rLower !== "admin") {
+    if (name && rLower !== "owner" && rLower !== "ceo" && rLower !== "admin" && !isExcludedSalesRole(role)) {
       activeStaff.push({ name: name, role: role, phone: phone });
     }
   }
@@ -3363,7 +3381,7 @@ function getCompanyOperationsReport(period) {
       var sName = mData[i][1] ? mData[i][1].toString().trim() : "";
       var sRole = mData[i][5] ? mData[i][5].toString().trim() : (mData[i][4] ? mData[i][4].toString().trim() : "Staff");
       var sPhone = mData[i][2] ? mData[i][2].toString().trim() : "";
-      if (sName && sRole.toLowerCase() !== "owner" && sRole.toLowerCase() !== "ceo" && sRole.toLowerCase() !== "admin" && !staffMap[sName.toUpperCase()]) {
+      if (sName && sRole.toLowerCase() !== "owner" && sRole.toLowerCase() !== "ceo" && sRole.toLowerCase() !== "admin" && !isExcludedSalesRole(sRole) && !staffMap[sName.toUpperCase()]) {
         var staffObj = {
           name: sName,
           role: sRole,
