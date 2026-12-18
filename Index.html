@@ -1358,133 +1358,104 @@
             <button onclick="focusCompletedFeed()" class="btn-outline notif-bell-btn" id="ceoNotifBellBtn" title="Live Completed Tasks Feed (Today)">
               🔔 <span id="ceoNotifCount" class="notif-count-badge" style="display:none;">0</span>
             </button>
-            <button onclick="loadAdminRadar()" class="btn-outline" style="padding: 6px 12px; font-size: 12px;" title="Refresh Radar">
+            <button onclick="switchAdminTab('Radar')" class="btn-outline" style="padding: 6px 12px; font-size: 12px;" title="Open & Refresh Operations Radar">
               🔄 Radar
             </button>
             <button onclick="logout()" class="logout-pill-btn">Logout</button>
           </div>
         </div>
 
-        <!-- CEO Navigation Tabs -->
+        <!-- CEO Navigation Tabs (Assign Task 1st, Operations Radar + Performance Merged 2nd) -->
         <div class="admin-tabs">
-          <div class="admin-tab active" id="tabBtnRadar" onclick="switchAdminTab('Radar')">📡 Operations Radar</div>
-          <div class="admin-tab" id="tabBtnAssign" onclick="switchAdminTab('Assign')">➕ Assign Task</div>
-          <div class="admin-tab" id="tabBtnScoreboard" onclick="switchAdminTab('Scoreboard')">🏢 Company & Staff Performance</div>
+          <div class="admin-tab active" id="tabBtnAssign" onclick="switchAdminTab('Assign')">➕ Assign Task</div>
+          <div class="admin-tab" id="tabBtnRadar" onclick="switchAdminTab('Radar')">📡 Operations Radar & Performance</div>
           <div class="admin-tab" id="tabBtnProgress" onclick="switchAdminTab('Progress')">📊 Staff Inspection</div>
           <div class="admin-tab" id="tabBtnHistory" onclick="switchAdminTab('History')">📜 Task History</div>
         </div>
 
-        <!-- 💬 WHATSAPP-STYLE QUICK TASK COMPOSER (2-SEC ASSIGN) -->
-        <div id="waQuickTaskBox" class="wa-composer-box">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span style="font-size:16px;">💬</span>
-              <div>
-                <div style="font-size:13px; font-weight:800; color:#14532d;">Quick Task (WhatsApp Style)</div>
-                <div style="font-size:10.5px; color:#166534;">Staff tap karein, task type/speak karein aur Send ➤ dabayein</div>
+        <!-- TAB 1: ASSIGN TASK (FIRST BY DEFAULT) -->
+        <div id="adminTabAssign" class="card">
+          <h3 style="color:var(--text-main); margin-top:0; font-size:16px;">➕ Assign Task to Staff</h3>
+          <!-- 💬 WHATSAPP-STYLE QUICK TASK COMPOSER (2-SEC ASSIGN) -->
+          <div id="waQuickTaskBox" class="wa-composer-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span style="font-size:16px;">💬</span>
+                <div>
+                  <div style="font-size:13px; font-weight:800; color:#14532d;">Quick Task (WhatsApp Style)</div>
+                  <div style="font-size:10.5px; color:#166534;">Staff tap karein, task type/speak karein aur Send ➤ dabayein</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" id="waFullFormToggleChip" onclick="toggleFullAssignForm()" class="wa-chip" style="padding:3px 9px; font-size:10.5px; border-color:#86efac; color:#166534;" title="Open Daily/Weekly/Monthly/SOP Form">⚙️ Full Form ▾</button>
+                <button type="button" id="waCollapseBtn" onclick="toggleWaQuickComposer()" class="wa-chip" style="padding:3px 9px; font-size:11px; border-color:#86efac;">▴</button>
               </div>
             </div>
-            <div style="display:flex; gap:6px; align-items:center;">
-              <button type="button" onclick="switchAdminTab('Assign')" class="wa-chip" style="padding:3px 9px; font-size:10.5px; border-color:#86efac; color:#166534;" title="Open Monthly/SOP/Video form">⚙️ Full Form</button>
-              <button type="button" id="waCollapseBtn" onclick="toggleWaQuickComposer()" class="wa-chip" style="padding:3px 9px; font-size:11px; border-color:#86efac;">▴</button>
+  
+            <div id="waQuickComposerBody">
+              <!-- Row 1: 1-Tap Staff Chips -->
+              <div id="waStaffChipsRow" class="wa-chip-row" style="margin-bottom:6px;">
+                <span style="font-size:11px; color:#166534;">Loading staff...</span>
+              </div>
+  
+              <!-- Row 2: Mode + Quick Time Chips -->
+              <div class="wa-chip-row" style="margin-bottom:6px;">
+                <button type="button" id="waFreq-onetime" class="wa-chip time-active" onclick="selectWaFreqChip('onetime')">⚡ Ek Baar</button>
+                <button type="button" id="waFreq-daily" class="wa-chip" onclick="selectWaFreqChip('daily')">📅 Roz (Daily)</button>
+                <button type="button" id="waFreq-weekly" class="wa-chip" onclick="selectWaFreqChip('weekly')">📆 Weekly</button>
+                <span style="border-left:1px solid #86efac; margin:2px 2px;"></span>
+                <button type="button" id="waTime-jald" class="wa-chip time-active" onclick="selectWaTimeChip('jald')">⚡ Jald</button>
+                <button type="button" id="waTime-2h" class="wa-chip" onclick="selectWaTimeChip('2h')">⏱️ +2 Hrs</button>
+                <button type="button" id="waTime-13:00" class="wa-chip" onclick="selectWaTimeChip('13:00')">🕐 1 PM</button>
+                <button type="button" id="waTime-16:00" class="wa-chip" onclick="selectWaTimeChip('16:00')">🕓 4 PM</button>
+                <button type="button" id="waTime-19:00" class="wa-chip" onclick="selectWaTimeChip('19:00')">🕖 7 PM</button>
+                <button type="button" id="waTime-custom" class="wa-chip" onclick="selectWaTimeChip('custom')">📅 Pick</button>
+              </div>
+  
+              <!-- Optional Weekly Day Chips (Visible only on Weekly) -->
+              <div id="waWeeklyDayRow" class="wa-chip-row" style="display:none; margin-bottom:6px;">
+                <button type="button" class="wa-chip time-active" id="waDay-Monday" onclick="selectWaWeekDay('Monday')">Mon</button>
+                <button type="button" class="wa-chip" id="waDay-Tuesday" onclick="selectWaWeekDay('Tuesday')">Tue</button>
+                <button type="button" class="wa-chip" id="waDay-Wednesday" onclick="selectWaWeekDay('Wednesday')">Wed</button>
+                <button type="button" class="wa-chip" id="waDay-Thursday" onclick="selectWaWeekDay('Thursday')">Thu</button>
+                <button type="button" class="wa-chip" id="waDay-Friday" onclick="selectWaWeekDay('Friday')">Fri</button>
+                <button type="button" class="wa-chip" id="waDay-Saturday" onclick="selectWaWeekDay('Saturday')">Sat</button>
+                <button type="button" class="wa-chip" id="waDay-Sunday" onclick="selectWaWeekDay('Sunday')">Sun</button>
+              </div>
+  
+              <!-- Optional Custom Time Picker -->
+              <div id="waCustomTimeWrap" style="display:none; margin-bottom:6px;">
+                <input type="time" id="waCustomTimeInput" value="18:00" onchange="updateWaParsedPreview()" style="padding:5px 10px; font-size:12px; margin:0; width:auto;">
+              </div>
+  
+              <!-- @Mention Suggestions Bar -->
+              <div id="waMentionPopup" class="wa-chip-row" style="display:none; margin-bottom:6px; background:#ffffff; padding:5px 8px; border-radius:10px; border:1px solid #bbf7d0;"></div>
+  
+              <!-- Live Parsed Preview Pill -->
+              <div id="waParsedPreview" style="font-size:11px; color:#166534; font-weight:700; margin-bottom:6px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                <span>👆 Upar Staff chunein ya @naam likhein</span>
+              </div>
+  
+              <!-- WhatsApp Input Bar -->
+              <div class="wa-input-pill">
+                <input type="file" id="waQuickPhotoInput" accept="image/*" multiple style="display:none;" onchange="onWaPhotoSelected()">
+                <button type="button" class="wa-icon-btn" onclick="document.getElementById('waQuickPhotoInput').click()" title="Attach Photo / Screenshot">📎</button>
+                <textarea id="waQuickTaskInput" rows="1" placeholder="Type task (e.g. @Shubham inventory check 5pm)..." oninput="onWaTaskInputChange()" onkeydown="onWaTaskKeyDown(event)" style="flex:1; border:none; outline:none; background:transparent; font-size:13.5px; line-height:1.38; color:var(--text-main); resize:none; margin:0; padding:7px 4px; min-height:26px; max-height:92px; overflow-y:hidden; font-family:inherit; box-shadow:none;"></textarea>
+                <button type="button" id="waVoiceBtn" class="wa-icon-btn" onclick="toggleWaVoiceDictation()" title="Speak Task (Voice)">🎤</button>
+                <button type="button" id="waQuickSendBtn" class="wa-send-btn" onclick="sendWaQuickTask()" title="Send Task">➤</button>
+              </div>
+  
+              <!-- Recent Sent WhatsApp-Style Bubbles -->
+              <div id="waSentFeed"></div>
             </div>
           </div>
-
-          <div id="waQuickComposerBody">
-            <!-- Row 1: 1-Tap Staff Chips -->
-            <div id="waStaffChipsRow" class="wa-chip-row" style="margin-bottom:6px;">
-              <span style="font-size:11px; color:#166534;">Loading staff...</span>
-            </div>
-
-            <!-- Row 2: Mode + Quick Time Chips -->
-            <div class="wa-chip-row" style="margin-bottom:6px;">
-              <button type="button" id="waFreq-onetime" class="wa-chip time-active" onclick="selectWaFreqChip('onetime')">⚡ Ek Baar</button>
-              <button type="button" id="waFreq-daily" class="wa-chip" onclick="selectWaFreqChip('daily')">📅 Roz (Daily)</button>
-              <button type="button" id="waFreq-weekly" class="wa-chip" onclick="selectWaFreqChip('weekly')">📆 Weekly</button>
-              <span style="border-left:1px solid #86efac; margin:2px 2px;"></span>
-              <button type="button" id="waTime-jald" class="wa-chip time-active" onclick="selectWaTimeChip('jald')">⚡ Jald</button>
-              <button type="button" id="waTime-2h" class="wa-chip" onclick="selectWaTimeChip('2h')">⏱️ +2 Hrs</button>
-              <button type="button" id="waTime-13:00" class="wa-chip" onclick="selectWaTimeChip('13:00')">🕐 1 PM</button>
-              <button type="button" id="waTime-16:00" class="wa-chip" onclick="selectWaTimeChip('16:00')">🕓 4 PM</button>
-              <button type="button" id="waTime-19:00" class="wa-chip" onclick="selectWaTimeChip('19:00')">🕖 7 PM</button>
-              <button type="button" id="waTime-custom" class="wa-chip" onclick="selectWaTimeChip('custom')">📅 Pick</button>
-            </div>
-
-            <!-- Optional Weekly Day Chips (Visible only on Weekly) -->
-            <div id="waWeeklyDayRow" class="wa-chip-row" style="display:none; margin-bottom:6px;">
-              <button type="button" class="wa-chip time-active" id="waDay-Monday" onclick="selectWaWeekDay('Monday')">Mon</button>
-              <button type="button" class="wa-chip" id="waDay-Tuesday" onclick="selectWaWeekDay('Tuesday')">Tue</button>
-              <button type="button" class="wa-chip" id="waDay-Wednesday" onclick="selectWaWeekDay('Wednesday')">Wed</button>
-              <button type="button" class="wa-chip" id="waDay-Thursday" onclick="selectWaWeekDay('Thursday')">Thu</button>
-              <button type="button" class="wa-chip" id="waDay-Friday" onclick="selectWaWeekDay('Friday')">Fri</button>
-              <button type="button" class="wa-chip" id="waDay-Saturday" onclick="selectWaWeekDay('Saturday')">Sat</button>
-              <button type="button" class="wa-chip" id="waDay-Sunday" onclick="selectWaWeekDay('Sunday')">Sun</button>
-            </div>
-
-            <!-- Optional Custom Time Picker -->
-            <div id="waCustomTimeWrap" style="display:none; margin-bottom:6px;">
-              <input type="time" id="waCustomTimeInput" value="18:00" onchange="updateWaParsedPreview()" style="padding:5px 10px; font-size:12px; margin:0; width:auto;">
-            </div>
-
-            <!-- @Mention Suggestions Bar -->
-            <div id="waMentionPopup" class="wa-chip-row" style="display:none; margin-bottom:6px; background:#ffffff; padding:5px 8px; border-radius:10px; border:1px solid #bbf7d0;"></div>
-
-            <!-- Live Parsed Preview Pill -->
-            <div id="waParsedPreview" style="font-size:11px; color:#166534; font-weight:700; margin-bottom:6px; display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-              <span>👆 Upar Staff chunein ya @naam likhein</span>
-            </div>
-
-            <!-- WhatsApp Input Bar -->
-            <div class="wa-input-pill">
-              <input type="file" id="waQuickPhotoInput" accept="image/*" multiple style="display:none;" onchange="onWaPhotoSelected()">
-              <button type="button" class="wa-icon-btn" onclick="document.getElementById('waQuickPhotoInput').click()" title="Attach Photo / Screenshot">📎</button>
-              <textarea id="waQuickTaskInput" rows="1" placeholder="Type task (e.g. @Shubham inventory check 5pm)..." oninput="onWaTaskInputChange()" onkeydown="onWaTaskKeyDown(event)" style="flex:1; border:none; outline:none; background:transparent; font-size:13.5px; color:var(--text-main); resize:none; margin:0; padding:6px 2px; min-height:22px; max-height:80px; font-family:inherit; box-shadow:none;"></textarea>
-              <button type="button" id="waVoiceBtn" class="wa-icon-btn" onclick="toggleWaVoiceDictation()" title="Speak Task (Voice)">🎤</button>
-              <button type="button" id="waQuickSendBtn" class="wa-send-btn" onclick="sendWaQuickTask()" title="Send Task">➤</button>
-            </div>
-
-            <!-- Recent Sent WhatsApp-Style Bubbles -->
-            <div id="waSentFeed"></div>
+          <div style="margin-top:8px; margin-bottom:10px;">
+            <button type="button" id="toggleFullAssignBtn" onclick="toggleFullAssignForm()" class="btn-outline" style="width:100%; padding:9px 12px; font-size:12px; font-weight:700; display:flex; justify-content:space-between; align-items:center;">
+              <span>⚙️ Detailed / Routine Task Form (Daily, Weekly, Monthly, SOP & Video)</span>
+              <span id="fullAssignArrow">▾</span>
+            </button>
           </div>
-        </div>
-
-        <!-- TAB 1: OPERATIONS RADAR -->
-        <div id="adminTabRadar" class="card">
-          <div class="radar-pulse-bar" id="radarPulseBar">
-            <div class="pulse-card active-pulse" id="pulseCardStaff" onclick="filterRadarView('all', this)" title="Show All Active Staff">
-              <div class="pulse-lbl">Team Active</div>
-              <div class="pulse-val" id="pulseTotalStaff">--</div>
-              <div class="pulse-hint">👆 Show All</div>
-            </div>
-            <div class="pulse-card" id="pulseCardTasks" onclick="filterRadarView('all', this)" title="Show All Staff Tasks">
-              <div class="pulse-lbl">Today's Tasks</div>
-              <div class="pulse-val" id="pulseTotalTasks">--</div>
-              <div class="pulse-hint">👆 All Tasks</div>
-            </div>
-            <div class="pulse-card success" id="pulseCardCompleted" onclick="filterRadarView('completed', this)" title="Filter Completed Staff">
-              <div class="pulse-lbl">Completed</div>
-              <div class="pulse-val" id="pulseCompleted">--</div>
-              <div class="pulse-hint">👆 100% Done</div>
-            </div>
-            <div class="pulse-card alert" id="pulseCardOverdue" onclick="filterRadarView('overdue', this)" title="Filter Overdue / Pending Staff">
-              <div class="pulse-lbl">Overdue</div>
-              <div class="pulse-val" id="pulseOverdue">--</div>
-              <div class="pulse-hint">👆 Action Needed</div>
-            </div>
-            <div class="pulse-card" id="pulseCardEfficiency" onclick="filterRadarView('efficiency', this)" title="View Complete Scoreboard">
-              <div class="pulse-lbl">Efficiency</div>
-              <div class="pulse-val" id="pulseEfficiency">--%</div>
-              <div class="pulse-hint">👆 Scoreboard ➔</div>
-            </div>
-          </div>
-          <div id="radarCardsContainer">
-            <p style="text-align:center; color:var(--text-muted); padding:20px;">Loading Live Operations Radar...</p>
-          </div>
-        </div>
-
-        <!-- TAB 2: ASSIGN TASK -->
-        <div id="adminTabAssign" class="card hidden">
-          <h3 style="color:var(--text-main); margin-top:0; font-size:16px;">➕ Assign Task to Staff</h3>
+          <div id="fullAssignFormWrapper" style="display:none; padding-top:6px; border-top:1px dashed var(--border-subtle);">
           
           <div style="background:var(--primary-light); border:1px solid var(--primary-border); border-radius:var(--radius-md); padding:10px 12px; margin-bottom:14px; font-size:12px; color:var(--primary);">
             💡 <b>Permanent Sheet Sync:</b> Weekly task automatically weekday par trigger hoga, aur Monthly task date of month par trigger hoga.
@@ -1614,10 +1585,44 @@
             Assign & Save to Permanent Sheet 🚀
           </button>
           <p id="adminMsg" style="color: var(--success); font-weight: bold; text-align:center; margin-top:10px;"></p>
+          </div>
         </div>
 
-        <!-- TAB 3: COMPANY & STAFF PERFORMANCE COCKPIT -->
-        <div id="adminTabScoreboard" class="card hidden">
+        <!-- TAB 2: OPERATIONS RADAR & COMPANY PERFORMANCE (MERGED) -->
+        <div id="adminTabRadar" class="card hidden">
+          <div class="radar-pulse-bar" id="radarPulseBar">
+            <div class="pulse-card active-pulse" id="pulseCardStaff" onclick="filterRadarView('all', this)" title="Show All Active Staff">
+              <div class="pulse-lbl">Team Active</div>
+              <div class="pulse-val" id="pulseTotalStaff">--</div>
+              <div class="pulse-hint">👆 Show All</div>
+            </div>
+            <div class="pulse-card" id="pulseCardTasks" onclick="filterRadarView('all', this)" title="Show All Staff Tasks">
+              <div class="pulse-lbl">Today's Tasks</div>
+              <div class="pulse-val" id="pulseTotalTasks">--</div>
+              <div class="pulse-hint">👆 All Tasks</div>
+            </div>
+            <div class="pulse-card success" id="pulseCardCompleted" onclick="filterRadarView('completed', this)" title="Filter Completed Staff">
+              <div class="pulse-lbl">Completed</div>
+              <div class="pulse-val" id="pulseCompleted">--</div>
+              <div class="pulse-hint">👆 100% Done</div>
+            </div>
+            <div class="pulse-card alert" id="pulseCardOverdue" onclick="filterRadarView('overdue', this)" title="Filter Overdue / Pending Staff">
+              <div class="pulse-lbl">Overdue</div>
+              <div class="pulse-val" id="pulseOverdue">--</div>
+              <div class="pulse-hint">👆 Action Needed</div>
+            </div>
+            <div class="pulse-card" id="pulseCardEfficiency" onclick="filterRadarView('efficiency', this)" title="View Complete Scoreboard">
+              <div class="pulse-lbl">Efficiency</div>
+              <div class="pulse-val" id="pulseEfficiency">--%</div>
+              <div class="pulse-hint">👇 Performance</div>
+            </div>
+          </div>
+          <div id="radarCardsContainer">
+            <p style="text-align:center; color:var(--text-muted); padding:20px;">Loading Live Operations Radar...</p>
+          </div>
+
+          <!-- MERGED SECTION: COMPANY & STAFF PERFORMANCE COCKPIT -->
+          <div id="adminTabScoreboard" style="margin-top:24px; padding-top:20px; border-top:2px solid var(--border-subtle);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
             <div>
               <h3 style="color:var(--text-main); margin:0; font-size:17px; font-weight:800;">
@@ -1704,6 +1709,10 @@
               <div id="adminScoreboardContent" style="overflow-x:auto;">Loading Table...</div>
             </div>
           </div>
+        </div>
+        </div>
+
+  </div>
         </div>
 
         <!-- TAB 4: STAFF INSPECTION -->
@@ -2461,6 +2470,7 @@
             var roleClean = res.role.toLowerCase().trim();
             if (roleClean === "ceo" || roleClean === "owner" || roleClean === "admin") {
               document.getElementById("adminPortal").classList.remove("hidden");
+              switchAdminTab("Assign");
               loadAdminDropdown();
               loadAdminRadar();
               loadAdminScoreboard();
@@ -2568,6 +2578,10 @@
         var row = document.getElementById("waStaffChipsRow");
         if (!row) return;
         var items = (list || []).filter(function(item) { return item && !item.includes("----"); });
+        items.sort(function(a, b) {
+          var rank = function(x) { return x.includes("All Staff") ? 0 : (x.includes("👤") ? 1 : 2); };
+          return rank(a) - rank(b);
+        });
         var html = "";
         for (var i = 0; i < items.length; i++) {
           var val = items[i];
@@ -3017,23 +3031,49 @@
         wrap.style.display = wrap.style.display === "none" ? "block" : "none";
       }
 
+      function toggleFullAssignForm(forceOpen) {
+        var wrap = document.getElementById("fullAssignFormWrapper");
+        var arrow = document.getElementById("fullAssignArrow");
+        var chip = document.getElementById("waFullFormToggleChip");
+        if (!wrap) return;
+        var willOpen = (forceOpen === true) ? true : (wrap.style.display === "none");
+        wrap.style.display = willOpen ? "block" : "none";
+        if (arrow) arrow.innerText = willOpen ? "▴" : "▾";
+        if (chip) chip.innerText = willOpen ? "⚙️ Full Form ▴" : "⚙️ Full Form ▾";
+        if (willOpen && forceOpen === true && typeof wrap.scrollIntoView === "function") {
+          try { wrap.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch(e) {}
+        }
+      }
+
       function switchAdminTab(tabName) {
-        var tabs = ['Radar', 'Assign', 'Scoreboard', 'Progress', 'History'];
+        var isMergedPerfScroll = (tabName === 'Scoreboard');
+        var targetTab = isMergedPerfScroll ? 'Radar' : tabName;
+        var tabs = ['Assign', 'Radar', 'Progress', 'History'];
         tabs.forEach(function(t) {
           var btn = document.getElementById('tabBtn' + t);
           var tabEl = document.getElementById('adminTab' + t);
           if (btn) btn.classList.remove('active');
           if (tabEl) tabEl.classList.add('hidden');
         });
-        var activeBtn = document.getElementById('tabBtn' + tabName);
-        var activeTab = document.getElementById('adminTab' + tabName);
+        var activeBtn = document.getElementById('tabBtn' + targetTab);
+        var activeTab = document.getElementById('adminTab' + targetTab);
         if (activeBtn) activeBtn.classList.add('active');
         if (activeTab) activeTab.classList.remove('hidden');
 
-        if (tabName === 'Radar') loadAdminRadar();
-        else if (tabName === 'Scoreboard') loadAdminScoreboard();
-        else if (tabName === 'History') loadAdminHistory();
-        else if (tabName === 'Progress') {
+        if (targetTab === 'Radar') {
+          loadAdminRadar();
+          loadAdminScoreboard();
+          if (isMergedPerfScroll) {
+            setTimeout(function() {
+              var perfEl = document.getElementById('adminTabScoreboard');
+              if (perfEl && typeof perfEl.scrollIntoView === 'function') {
+                try { perfEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch(e) {}
+              }
+            }, 120);
+          }
+        }
+        else if (targetTab === 'History') loadAdminHistory();
+        else if (targetTab === 'Progress') {
           var selV = document.getElementById("adminViewStaffSelect");
           if (selV && selV.options.length <= 1) {
             loadAdminDropdown();
