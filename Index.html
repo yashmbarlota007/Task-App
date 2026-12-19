@@ -5450,6 +5450,10 @@ function renderStaffContent() {
       // 🔔 CEO LIVE COMPLETED TASKS FEED LOGIC & REAL-TIME STREAM
       // =====================================================================
       var activeFeedFilter = 'all';
+      var activeFeedPeriod = 'thisweek'; // Default shows This Week date-wise (Today on top + Kal right below!)
+      var activeFeedDate = '';
+      var activeFeedStaff = 'ALL';
+      var customDateFeedCache = null;
       var radarAutoRefreshTimer = null;
       var lastCompletionsCount = -1;
 
@@ -5466,85 +5470,207 @@ function renderStaffContent() {
       }
 
       function filterCompletedFeed(filterType) {
-        activeFeedFilter = filterType;
+        activeFeedFilter = filterType || 'all';
         renderRadarCards();
+      }
+
+      function filterCompletedFeedPeriod(period) {
+        activeFeedPeriod = period || 'thisweek';
+        activeFeedDate = '';
+        customDateFeedCache = null;
+        renderRadarCards();
+      }
+
+      function filterCompletedFeedStaff(staffEncoded) {
+        var val = "ALL";
+        try { val = decodeURIComponent(staffEncoded || "ALL"); } catch(e) { val = staffEncoded || "ALL"; }
+        activeFeedStaff = val || 'ALL';
+        renderRadarCards();
+      }
+
+      function filterCompletedFeedDate(dateStr) {
+        if (!dateStr) return;
+        activeFeedPeriod = 'custom';
+        activeFeedDate = dateStr;
+        var all = (cachedRadarData && cachedRadarData.recentCompletions) ? cachedRadarData.recentCompletions : [];
+        var localMatches = all.filter(function(c) { return c.dateKey === dateStr; });
+        if (localMatches.length > 0) {
+          customDateFeedCache = null;
+          renderRadarCards();
+          return;
+        }
+        customDateFeedCache = [];
+        renderRadarCards();
+        google.script.run.withSuccessHandler(function(resList) {
+          customDateFeedCache = resList || [];
+          renderRadarCards();
+        }).getCeoCompletedTasksFeed('custom', dateStr);
+      }
+
+      function getLocalDateKey(offsetDays) {
+        var d = new Date();
+        d.setDate(d.getDate() + (offsetDays || 0));
+        var pad = function(n) { return n < 10 ? "0" + n : String(n); };
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
       }
 
       function renderCompletedFeedHtml(completions) {
         if (!completions) completions = [];
-        var total = completions.length;
-        var photoCount = completions.filter(function(c) { return c.hasPhoto; }).length;
-        var onTimeCount = completions.filter(function(c) { return c.isOnTime; }).length;
+        var todayKey = getLocalDateKey(0);
+        var yestKey = getLocalDateKey(-1);
 
-        var filteredCompletions = completions.filter(function(c) {
+        var todayCount = completions.filter(function(c) { return c.isToday || c.dateKey === todayKey; }).length;
+        var yestCount = completions.filter(function(c) { return c.isYesterday || c.dateKey === yestKey; }).length;
+        var thisWeekCount = completions.filter(function(c) { return c.isThisWeek !== undefined ? c.isThisWeek : true; }).length;
+        var lastWeekCount = completions.filter(function(c) { return Boolean(c.isLastWeek); }).length;
+
+        var periodItems = completions;
+        if (activeFeedPeriod === 'today') {
+          periodItems = completions.filter(function(c) { return c.isToday || c.dateKey === todayKey; });
+        } else if (activeFeedPeriod === 'yesterday') {
+          periodItems = completions.filter(function(c) { return c.isYesterday || c.dateKey === yestKey; });
+        } else if (activeFeedPeriod === 'thisweek') {
+          periodItems = completions.filter(function(c) { return c.isThisWeek !== undefined ? c.isThisWeek : true; });
+        } else if (activeFeedPeriod === 'lastweek') {
+          periodItems = completions.filter(function(c) { return Boolean(c.isLastWeek); });
+        } else if (activeFeedPeriod === 'custom' && activeFeedDate) {
+          var localForDate = completions.filter(function(c) { return c.dateKey === activeFeedDate; });
+          periodItems = localForDate.length > 0 ? localForDate : (customDateFeedCache || []);
+        }
+
+        // Build staff list for 1-tap staff filter pills in Feed
+        var staffNamesMap = {};
+        var staffNamesList = [];
+        for (var sn = 0; sn < periodItems.length; sn++) {
+          var sName = periodItems[sn].staffName;
+          if (sName && !staffNamesMap[sName]) { staffNamesMap[sName] = true; staffNamesList.push(sName); }
+        }
+        if (activeFeedStaff !== 'ALL' && !staffNamesMap[activeFeedStaff]) activeFeedStaff = 'ALL';
+
+        var staffScopedItems = periodItems.filter(function(c) {
+          return activeFeedStaff === 'ALL' || c.staffName === activeFeedStaff;
+        });
+
+        var total = staffScopedItems.length;
+        var photoCount = staffScopedItems.filter(function(c) { return c.hasPhoto; }).length;
+        var onTimeCount = staffScopedItems.filter(function(c) { return c.isOnTime; }).length;
+
+        var filteredCompletions = staffScopedItems.filter(function(c) {
           if (activeFeedFilter === 'photo') return c.hasPhoto;
           if (activeFeedFilter === 'ontime') return c.isOnTime;
           return true;
         });
+
+        var periodHeadline = activeFeedPeriod === 'today' ? 'Today (Aaj)' : (activeFeedPeriod === 'yesterday' ? 'Kal (Yesterday)' : (activeFeedPeriod === 'thisweek' ? 'This Week (Date-Wise)' : (activeFeedPeriod === 'lastweek' ? 'Last Week (Date-Wise)' : (activeFeedDate || 'Selected Date'))));
 
         var html = '<div class="ceo-completed-feed-box" id="ceoCompletedFeedSection">';
         html += '  <div class="feed-header">';
         html += '    <div style="display:flex; align-items:center; gap:8px;">';
         html += '      <span style="font-size:22px;">🔔</span>';
         html += '      <div>';
-        html += '        <div style="font-size:15px; font-weight:800; color:var(--text-main);">Live Completed Tasks Feed (Today)</div>';
-        html += '        <div style="font-size:11px; color:var(--text-muted);">Real-time stream of all staff task completions, proof photos & points</div>';
+        html += '        <div style="font-size:15px; font-weight:800; color:var(--text-main);">Completed Tasks Log — ' + cockpitEsc(periodHeadline) + '</div>';
+        html += '        <div style="font-size:11px; color:var(--text-muted);">Aaj, Kal aur Weekly date-wise kis staff ne kya kaam kiya + photo proofs</div>';
         html += '      </div>';
         html += '    </div>';
-        html += '    <div style="display:flex; align-items:center; gap:8px;">';
-        html += '      <span class="live-pulse-badge"><span class="live-pulse-dot"></span> ' + total + ' Completed</span>';
-        html += '      <button onclick="loadAdminRadar()" class="feed-filter-pill" style="cursor:pointer;" title="Refresh Feed">🔄 Check Live</button>';
+        html += '    <div style="display:flex; align-items:center; gap:6px;">';
+        html += '      <span class="live-pulse-badge"><span class="live-pulse-dot"></span> ' + total + ' Done</span>';
+        html += '      <button type="button" onclick="loadAdminRadar()" class="feed-filter-pill" style="cursor:pointer;" title="Refresh Feed">🔄 Live</button>';
         html += '    </div>';
         html += '  </div>';
 
+        // Period 1-Tap Buttons (Aaj / Kal / This Week / Last Week / Pick Date)
+        html += '  <div class="feed-filter-bar" style="margin-bottom:8px;">';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedPeriod === 'thisweek' ? 'active' : '') + '" onclick="filterCompletedFeedPeriod(\'thisweek\')">📆 This Week (' + thisWeekCount + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedPeriod === 'today' ? 'active' : '') + '" onclick="filterCompletedFeedPeriod(\'today\')">📅 Aaj (' + todayCount + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedPeriod === 'yesterday' ? 'active' : '') + '" onclick="filterCompletedFeedPeriod(\'yesterday\')">⏪ Kal (' + yestCount + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedPeriod === 'lastweek' ? 'active' : '') + '" onclick="filterCompletedFeedPeriod(\'lastweek\')">🗓️ Last Week (' + lastWeekCount + ')</button>';
+        html += '    <input type="date" value="' + cockpitEsc(activeFeedDate || todayKey) + '" onchange="filterCompletedFeedDate(this.value)" style="width:auto; padding:4px 8px; margin:0; font-size:11px; border-radius:999px; border:1px solid #cbd5e1; font-weight:700; background:' + (activeFeedPeriod === 'custom' ? '#eff6ff' : '#ffffff') + ';">';
+        html += '  </div>';
+
+        // Staff Filter Pills (Only when >1 staff in period)
+        if (staffNamesList.length > 1) {
+          html += '  <div class="feed-filter-bar" style="margin-bottom:8px;">';
+          html += '    <button type="button" class="feed-filter-pill ' + (activeFeedStaff === 'ALL' ? 'active' : '') + '" onclick="filterCompletedFeedStaff(\'ALL\')">👥 All Staff</button>';
+          for (var si = 0; si < staffNamesList.length; si++) {
+            var sNm = staffNamesList[si];
+            var sFirst = sNm.split(' ')[0];
+            var encSNm = encodeURIComponent(sNm).replace(/'/g, "%27");
+            html += '    <button type="button" class="feed-filter-pill ' + (activeFeedStaff === sNm ? 'active' : '') + '" onclick="filterCompletedFeedStaff(\'' + encSNm + '\')">👤 ' + cockpitEsc(sFirst) + '</button>';
+          }
+          html += '  </div>';
+        }
+
+        // Status Filter Pills
         html += '  <div class="feed-filter-bar">';
-        html += '    <button class="feed-filter-pill ' + (activeFeedFilter === 'all' ? 'active' : '') + '" onclick="filterCompletedFeed(\'all\')">All Submissions (' + total + ')</button>';
-        html += '    <button class="feed-filter-pill ' + (activeFeedFilter === 'photo' ? 'active' : '') + '" onclick="filterCompletedFeed(\'photo\')">📷 With Photo Proof (' + photoCount + ')</button>';
-        html += '    <button class="feed-filter-pill ' + (activeFeedFilter === 'ontime' ? 'active' : '') + '" onclick="filterCompletedFeed(\'ontime\')">⚡ On-Time (+10 Pts) (' + onTimeCount + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedFilter === 'all' ? 'active' : '') + '" onclick="filterCompletedFeed(\'all\')">All (' + total + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedFilter === 'photo' ? 'active' : '') + '" onclick="filterCompletedFeed(\'photo\')">📷 Photo Proof (' + photoCount + ')</button>';
+        html += '    <button type="button" class="feed-filter-pill ' + (activeFeedFilter === 'ontime' ? 'active' : '') + '" onclick="filterCompletedFeed(\'ontime\')">⚡ On-Time (' + onTimeCount + ')</button>';
         html += '  </div>';
 
         if (filteredCompletions.length === 0) {
           html += '  <div style="background:var(--bg-subtle); border:1px dashed var(--border-subtle); border-radius:var(--radius-md); padding:20px; text-align:center; color:var(--text-muted); font-size:12.5px;">';
-          html += '    ✨ Aaj abhi tak koi task is category me submit nahi hua hai. Jaise hi koi staff task submit karega, yahan live notification aayegi!';
+          html += '    ✨ Is period / date me koi matching task submission nahi mila.';
           html += '  </div>';
         } else {
-          html += '  <div style="max-height: 400px; overflow-y: auto; padding-right: 4px;">';
-          for (var i = 0; i < filteredCompletions.length; i++) {
-            var c = filteredCompletions[i];
-            var parts = c.staffName.trim().split(' ');
-            var initials = parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]) : c.staffName.slice(0, 2);
-            var badgeHtml = c.isOnTime 
-              ? '<span style="background:var(--success-light); color:var(--success-text); border:1px solid var(--success-border); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px;">✅ On-Time (+10 Pts)</span>'
-              : '<span style="background:var(--warning-light); color:var(--warning-text); border:1px solid var(--warning-border); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px;">⚠️ Late (+5 Pts)</span>';
-            
-            var photoHtml = '';
-            if (c.photoUrl) {
-              var subLabel = (c.subTask && c.subTask.toLowerCase() !== (c.task || '').toLowerCase()) ? (' - ' + c.subTask) : '';
-              photoHtml = buildProofPhotoThumbHtml(c.photoUrl, c.staffName + ' - ' + c.task + subLabel, 56);
-            } else {
-              photoHtml = '<span style="background:var(--bg-subtle); color:var(--text-muted); border:1px solid var(--border-subtle); font-size:10px; font-weight:600; padding:4px 8px; border-radius:6px; white-space:nowrap;">✓ Direct Check</span>';
+          // Group items Date-Wise preserving newest-date-first order
+          var dateGroups = [];
+          var dateGroupMap = {};
+          for (var g = 0; g < filteredCompletions.length; g++) {
+            var item = filteredCompletions[g];
+            var dKey = item.dateKey || todayKey;
+            if (!dateGroupMap[dKey]) {
+              var dLbl = item.dateLabel || dKey;
+              dateGroupMap[dKey] = { key: dKey, label: dLbl, items: [] };
+              dateGroups.push(dateGroupMap[dKey]);
             }
+            dateGroupMap[dKey].items.push(item);
+          }
 
-            html += '  <div class="feed-item-card">';
-            html += '    <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">';
-            html += '      <div class="feed-staff-avatar">' + initials.toUpperCase() + '</div>';
-            html += '      <div style="flex:1; min-width:0;">';
-            html += '        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">';
-            html += '          <span style="font-weight:800; font-size:13.5px; color:var(--text-main);">👤 ' + c.staffName + '</span>';
-            html += '          <span style="background:var(--bg-subtle); color:var(--text-muted); font-size:10px; padding:1px 6px; border-radius:4px; font-weight:600; border:1px solid var(--border-subtle);">' + c.role + '</span>';
-            html += '          <span style="color:var(--text-muted); font-size:11px; font-weight:500;">⏱️ ' + c.timeDisplay + '</span>';
-            html += '        </div>';
-            html += '        <div style="font-size:12.5px; font-weight:600; color:var(--text-main); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + c.task + '">' + c.task + (c.subTask ? ' <span style="font-weight:normal; color:var(--text-muted);">(' + c.subTask + ')</span>' : '') + '</div>';
-            html += '        <div style="display:flex; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;">';
-            html += '          <span style="font-size:10px; font-weight:bold; color:var(--primary); background:var(--primary-light); border:1px solid var(--primary-border); padding:1px 6px; border-radius:4px;">' + (c.taskType || 'Daily') + '</span>';
-            html += '          ' + badgeHtml;
-            html += '        </div>';
-            html += '      </div>';
-            html += '    </div>';
-            html += '    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">';
-            html += '      ' + photoHtml;
-            html += '    </div>';
+          html += '  <div style="max-height: 460px; overflow-y: auto; padding-right: 4px;">';
+          for (var dg = 0; dg < dateGroups.length; dg++) {
+            var grp = dateGroups[dg];
+            html += '  <div style="position:sticky; top:0; z-index:2; background:#eff6ff; border:1px solid #bfdbfe; color:#1e40af; font-size:11.5px; font-weight:800; padding:6px 10px; border-radius:8px; margin:8px 0 6px 0; display:flex; justify-content:space-between; align-items:center;">';
+            html += '    <span>📅 ' + cockpitEsc(grp.label) + '</span>';
+            html += '    <span style="background:#ffffff; color:#1d4ed8; padding:1px 8px; border-radius:999px; font-size:10.5px;">' + grp.items.length + ' Tasks</span>';
             html += '  </div>';
+
+            for (var i = 0; i < grp.items.length; i++) {
+              var c = grp.items[i];
+              var parts = c.staffName.trim().split(' ');
+              var initials = parts.length > 1 ? (parts[0][0] + parts[parts.length - 1][0]) : c.staffName.slice(0, 2);
+              var badgeHtml = c.isOnTime
+                ? '<span style="background:var(--success-light); color:var(--success-text); border:1px solid var(--success-border); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px;">✅ On-Time (+10 Pts)</span>'
+                : '<span style="background:var(--warning-light); color:var(--warning-text); border:1px solid var(--warning-border); font-size:10.5px; font-weight:700; padding:2px 8px; border-radius:12px;">⚠️ Late (+5 Pts)</span>';
+
+              var photoHtml = '';
+              if (c.photoUrl) {
+                var subLabel = (c.subTask && c.subTask.toLowerCase() !== (c.task || '').toLowerCase()) ? (' - ' + c.subTask) : '';
+                photoHtml = buildProofPhotoThumbHtml(c.photoUrl, c.staffName + ' - ' + c.task + subLabel, 56);
+              } else {
+                photoHtml = '<span style="background:var(--bg-subtle); color:var(--text-muted); border:1px solid var(--border-subtle); font-size:10px; font-weight:600; padding:4px 8px; border-radius:6px; white-space:nowrap;">✓ Direct Check</span>';
+              }
+
+              html += '  <div class="feed-item-card">';
+              html += '    <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">';
+              html += '      <div class="feed-staff-avatar">' + cockpitEsc(initials.toUpperCase()) + '</div>';
+              html += '      <div style="flex:1; min-width:0;">';
+              html += '        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">';
+              html += '          <span style="font-weight:800; font-size:13.5px; color:var(--text-main);">👤 ' + cockpitEsc(c.staffName) + '</span>';
+              html += '          <span style="background:var(--bg-subtle); color:var(--text-muted); font-size:10px; padding:1px 6px; border-radius:4px; font-weight:600; border:1px solid var(--border-subtle);">' + cockpitEsc(c.role) + '</span>';
+              html += '          <span style="color:var(--text-muted); font-size:11px; font-weight:500;">⏱️ ' + cockpitEsc(c.timeDisplay) + '</span>';
+              html += '        </div>';
+              html += '        <div style="font-size:12.5px; font-weight:600; color:var(--text-main); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="' + cockpitEsc(c.task) + '">' + cockpitEsc(c.task) + (c.subTask ? ' <span style="font-weight:normal; color:var(--text-muted);">(' + cockpitEsc(c.subTask) + ')</span>' : '') + '</div>';
+              html += '        <div style="display:flex; align-items:center; gap:6px; margin-top:4px; flex-wrap:wrap;">';
+              html += '          <span style="font-size:10px; font-weight:bold; color:var(--primary); background:var(--primary-light); border:1px solid var(--primary-border); padding:1px 6px; border-radius:4px;">' + cockpitEsc(c.taskType || 'Daily') + '</span>';
+              html += '          ' + badgeHtml;
+              html += '        </div>';
+              html += '      </div>';
+              html += '    </div>';
+              html += '    <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">';
+              html += '      ' + photoHtml;
+              html += '    </div>';
+              html += '  </div>';
+            }
           }
           html += '  </div>';
         }
@@ -5664,8 +5790,9 @@ function renderStaffContent() {
           document.getElementById("pulseEfficiency").innerText = radar.pulse.executionRate + "%";
 
           var completions = radar.recentCompletions || [];
-          updateCeoNotifBadge(completions.length);
-          lastCompletionsCount = completions.length;
+          var todayCompletionsCount = completions.filter(function(c) { return c.isToday; }).length;
+          updateCeoNotifBadge(todayCompletionsCount);
+          lastCompletionsCount = todayCompletionsCount;
           startRadarAutoRefresh();
 
           renderRadarCards();
