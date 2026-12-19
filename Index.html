@@ -850,6 +850,55 @@
     font-size: 12px;
     color: #14532d;
   }
+  /* Direct 1-Tap Option Buttons (No Dropdown Arrow Needed) */
+  .opt-btn-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 12px 0;
+  }
+  .opt-btn {
+    background: #ffffff;
+    border: 1.5px solid var(--border-subtle);
+    color: var(--text-body);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 7px 11px;
+    border-radius: 10px;
+    cursor: pointer;
+    flex: 1 1 auto;
+    text-align: center;
+    transition: all 0.15s ease;
+  }
+  .opt-btn:hover { background: var(--bg-subtle); }
+  .opt-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  }
+  .opt-month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .opt-month-btn {
+    background: #ffffff;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 6px 2px;
+    border-radius: 7px;
+    cursor: pointer;
+    text-align: center;
+  }
+  .opt-month-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #ffffff;
+  }
   /* Ledger Pills */
   .ledger-pill,
   .ledger-pill-btn {
@@ -1408,56 +1457,84 @@
             💡 <b>Permanent Sheet Sync:</b> Weekly task automatically weekday par trigger hoga, aur Monthly task date of month par trigger hoga.
           </div>
 
-          <label style="font-size:12px; font-weight:600; color:var(--text-body);">Task Priority:</label>
-          <select id="adminTaskPriority" style="margin-bottom:12px;">
-            <option value="Normal">🟢 Normal Priority (5 Pts)</option>
-            <option value="High" selected>🔥 High Priority (10 Pts)</option>
-            <option value="Urgent">⚡ Urgent Priority (15 Pts)</option>
+          <label style="font-size:12px; font-weight:700; color:var(--text-body);">Task Priority:</label>
+          <div id="btnGroupPriority" class="opt-btn-grid">
+            <button type="button" class="opt-btn" data-val="Normal" onclick="setDirectSelectOpt('adminTaskPriority', 'btnGroupPriority', this)">🟢 Normal (5P)</button>
+            <button type="button" class="opt-btn active" data-val="High" onclick="setDirectSelectOpt('adminTaskPriority', 'btnGroupPriority', this)">🔥 High (10P)</button>
+            <button type="button" class="opt-btn" data-val="Urgent" onclick="setDirectSelectOpt('adminTaskPriority', 'btnGroupPriority', this)">⚡ Urgent (15P)</button>
+          </div>
+          <select id="adminTaskPriority" style="display:none;">
+            <option value="Normal">Normal</option>
+            <option value="High" selected>High</option>
+            <option value="Urgent">Urgent</option>
           </select>
 
-          <label style="font-size:12px; font-weight:600; color:var(--text-body);">Staff Member:</label>
-          <select id="adminStaffSelect" style="margin-bottom:12px;"><option>Loading Staff...</option></select>
+          <label style="font-size:12px; font-weight:700; color:var(--text-body);">Staff Member (1-Tap Chunein):</label>
+          <div id="adminStaffBtnGrid" class="opt-btn-grid"><span style="font-size:11.5px; color:var(--text-muted);">Loading staff buttons...</span></div>
+          <select id="adminStaffSelect" style="display:none;"><option>Loading Staff...</option></select>
 
-          <label style="font-size:12px; font-weight:600; color:var(--text-body);">Task Frequency:</label>
-          <select id="adminTaskFrequency" onchange="onTaskFrequencyChange()" style="margin-bottom:12px;">
-            <option value="Daily">📅 Daily Routine (Har Roz)</option>
-            <option value="Weekly">📆 Weekly Routine (Specific Weekday)</option>
-            <option value="Monthly">🗓️ Monthly Routine (Specific Date of Month)</option>
-            <option value="Extra (One Time)">⚡ One-Time / Ad-hoc Task</option>
+          <label style="font-size:12px; font-weight:700; color:var(--text-body);">Task Frequency:</label>
+          <div id="btnGroupFrequency" class="opt-btn-grid" style="display:grid; grid-template-columns:repeat(2, 1fr);">
+            <button type="button" class="opt-btn active" data-val="Daily" onclick="setDirectSelectOpt('adminTaskFrequency', 'btnGroupFrequency', this, 'onTaskFrequencyChange')">📅 Daily (Har Roz)</button>
+            <button type="button" class="opt-btn" data-val="Weekly" onclick="setDirectSelectOpt('adminTaskFrequency', 'btnGroupFrequency', this, 'onTaskFrequencyChange')">📆 Weekly</button>
+            <button type="button" class="opt-btn" data-val="Monthly" onclick="setDirectSelectOpt('adminTaskFrequency', 'btnGroupFrequency', this, 'onTaskFrequencyChange')">🗓️ Monthly</button>
+            <button type="button" class="opt-btn" data-val="Extra (One Time)" onclick="setDirectSelectOpt('adminTaskFrequency', 'btnGroupFrequency', this, 'onTaskFrequencyChange')">⚡ One-Time</button>
+          </div>
+          <select id="adminTaskFrequency" onchange="onTaskFrequencyChange()" style="display:none;">
+            <option value="Daily" selected>Daily</option>
+            <option value="Weekly">Weekly</option>
+            <option value="Monthly">Monthly</option>
+            <option value="Extra (One Time)">Extra (One Time)</option>
           </select>
 
-          <!-- Daily Slot -->
+          <!-- Daily Slot (Direct 1-Tap Buttons) -->
           <div id="groupDailySlot" style="margin-bottom:12px;">
-            <label style="font-size:12px; font-weight:600; color:var(--text-body);">Shift Slot:</label>
-            <select id="adminDailySlot" onchange="updateDeadlinePreview()">
-              <option value="Morning">🌅 Morning Shift (09:00 - 11:30 AM)</option>
-              <option value="Midday">☀️ Midday Shift (11:30 - 02:00 PM)</option>
-              <option value="Afternoon">☕ Afternoon Shift (02:00 - 05:00 PM)</option>
-              <option value="Closing" selected>🌙 Closing Shift (05:00 - 08:00 PM)</option>
+            <label style="font-size:12px; font-weight:700; color:var(--text-body);">Shift Slot:</label>
+            <div id="btnGroupDailySlot" class="opt-btn-grid" style="display:grid; grid-template-columns:repeat(2, 1fr); margin-bottom:4px;">
+              <button type="button" class="opt-btn" data-val="Morning" onclick="setDirectSelectOpt('adminDailySlot', 'btnGroupDailySlot', this, 'updateDeadlinePreview')">🌅 Morning (9-11:30 AM)</button>
+              <button type="button" class="opt-btn" data-val="Midday" onclick="setDirectSelectOpt('adminDailySlot', 'btnGroupDailySlot', this, 'updateDeadlinePreview')">☀️ Midday (11:30-2 PM)</button>
+              <button type="button" class="opt-btn" data-val="Afternoon" onclick="setDirectSelectOpt('adminDailySlot', 'btnGroupDailySlot', this, 'updateDeadlinePreview')">☕ Afternoon (2-5 PM)</button>
+              <button type="button" class="opt-btn active" data-val="Closing" onclick="setDirectSelectOpt('adminDailySlot', 'btnGroupDailySlot', this, 'updateDeadlinePreview')">🌙 Closing (5-8 PM)</button>
+            </div>
+            <select id="adminDailySlot" onchange="updateDeadlinePreview()" style="display:none;">
+              <option value="Morning">Morning</option>
+              <option value="Midday">Midday</option>
+              <option value="Afternoon">Afternoon</option>
+              <option value="Closing" selected>Closing</option>
             </select>
           </div>
 
-          <!-- Weekly Day (Visible when Weekly Routine is selected) -->
+          <!-- Weekly Day (Direct 1-Tap Buttons) -->
           <div id="groupWeeklyDay" style="display:none; margin-bottom:12px; background:var(--primary-light); padding:12px; border-radius:var(--radius-md); border:1.5px solid var(--primary-border);">
             <label style="font-size:12.5px; font-weight:700; color:var(--primary);">📆 Select Weekday (Trigger Day):</label>
-            <select id="adminWeeklyDay" onchange="updateDeadlinePreview()" style="font-weight:600; margin-top:6px;">
-              <option value="Monday" selected>Monday (Har Somwar ko trigger)</option>
-              <option value="Tuesday">Tuesday (Har Mangalwar ko trigger)</option>
-              <option value="Wednesday">Wednesday (Har Budhwar ko trigger)</option>
-              <option value="Thursday">Thursday (Har Guruwar ko trigger)</option>
-              <option value="Friday">Friday (Har Shukrawar ko trigger)</option>
-              <option value="Saturday">Saturday (Har Shaniwar ko trigger)</option>
-              <option value="Sunday">Sunday (Har Raviwar ko trigger)</option>
+            <div id="btnGroupWeeklyDay" class="opt-btn-grid" style="margin-bottom:6px;">
+              <button type="button" class="opt-btn active" data-val="Monday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Mon</button>
+              <button type="button" class="opt-btn" data-val="Tuesday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Tue</button>
+              <button type="button" class="opt-btn" data-val="Wednesday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Wed</button>
+              <button type="button" class="opt-btn" data-val="Thursday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Thu</button>
+              <button type="button" class="opt-btn" data-val="Friday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Fri</button>
+              <button type="button" class="opt-btn" data-val="Saturday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Sat</button>
+              <button type="button" class="opt-btn" data-val="Sunday" onclick="setDirectSelectOpt('adminWeeklyDay', 'btnGroupWeeklyDay', this, 'updateDeadlinePreview')">Sun</button>
+            </div>
+            <select id="adminWeeklyDay" onchange="updateDeadlinePreview()" style="display:none;">
+              <option value="Monday" selected>Monday</option>
+              <option value="Tuesday">Tuesday</option>
+              <option value="Wednesday">Wednesday</option>
+              <option value="Thursday">Thursday</option>
+              <option value="Friday">Friday</option>
+              <option value="Saturday">Saturday</option>
+              <option value="Sunday">Sunday</option>
             </select>
             <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
               💡 <b>Auto-Trigger Rule:</b> Staff ke Weekly tab me rahega aur har hafte is chune hue din ko <b>🔥 Triggered Today</b> banke highlight hoga.
             </div>
           </div>
 
-          <!-- Monthly Date (Visible when Monthly Routine is selected) -->
+          <!-- Monthly Date (Direct 1-Tap Grid) -->
           <div id="groupMonthlyDate" style="display:none; margin-bottom:12px; background:var(--primary-light); padding:12px; border-radius:var(--radius-md); border:1.5px solid var(--primary-border);">
-            <label style="font-size:12.5px; font-weight:700; color:var(--primary);">🗓️ Select Date of Month (Trigger Date):</label>
-            <select id="adminMonthlyDate" onchange="updateDeadlinePreview()" style="font-weight:600; margin-top:6px;">
+            <label style="font-size:12.5px; font-weight:700; color:var(--primary);">🗓️ Select Date of Month (Tap Date):</label>
+            <div id="adminMonthlyBtnGrid" class="opt-month-grid"></div>
+            <select id="adminMonthlyDate" onchange="updateDeadlinePreview()" style="display:none;">
               <option value="1st of Month" selected>1st of Month (Har Mahine ki 1 Tarikh)</option>
               <option value="2nd of Month">2nd of Month (2 Tarikh)</option>
               <option value="3rd of Month">3rd of Month (3 Tarikh)</option>
@@ -1491,23 +1568,37 @@
               <option value="31st of Month">31st of Month (31 Tarikh)</option>
               <option value="Last Day of Month">Last Day of Month (Month-End Wrap Up)</option>
             </select>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">
+            <div style="font-size:11px; color:var(--text-muted); margin-top:6px;">
               💡 <b>Auto-Trigger Rule:</b> Staff ke Monthly tab me rahega aur har mahine is tarikh ko <b>🔥 Triggered Today</b> banke highlight hoga.
             </div>
           </div>
 
-          <!-- Recurring Time (For Daily, Weekly, and Monthly) -->
+          <!-- Recurring Time (Quick Buttons + Custom Picker) -->
           <div id="groupRecurringTime" style="margin-bottom:12px;">
-            <label style="font-size:12px; font-weight:600; color:var(--text-body);">Deadline Time (Kis samay tak complete hona chahiye):</label>
+            <label style="font-size:12px; font-weight:700; color:var(--text-body);">Deadline Time (Tap Time):</label>
+            <div id="btnGroupRecTime" class="opt-btn-grid" style="margin-bottom:6px;">
+              <button type="button" class="opt-btn" data-val="10:00" onclick="setDirectTimeOpt('10:00', this)">10 AM</button>
+              <button type="button" class="opt-btn" data-val="11:30" onclick="setDirectTimeOpt('11:30', this)">11:30 AM</button>
+              <button type="button" class="opt-btn" data-val="13:00" onclick="setDirectTimeOpt('13:00', this)">1 PM</button>
+              <button type="button" class="opt-btn" data-val="14:30" onclick="setDirectTimeOpt('14:30', this)">2:30 PM</button>
+              <button type="button" class="opt-btn" data-val="17:00" onclick="setDirectTimeOpt('17:00', this)">5 PM</button>
+              <button type="button" class="opt-btn active" data-val="19:00" onclick="setDirectTimeOpt('19:00', this)">7 PM</button>
+              <button type="button" class="opt-btn" data-val="20:00" onclick="setDirectTimeOpt('20:00', this)">8 PM</button>
+            </div>
             <input type="time" id="adminRecurringTime" value="19:00" onchange="updateDeadlinePreview()">
           </div>
 
-          <!-- One-Time Deadline (For Extra One-Time Task) -->
+          <!-- One-Time Deadline (Quick Buttons + Picker) -->
           <div id="groupOneTimeDeadline" style="display:none; margin-bottom:12px; background:var(--bg-subtle); padding:12px; border-radius:var(--radius-md); border:1.5px solid var(--border-subtle);">
-            <label style="font-size:12px; font-weight:600; color:var(--text-body);">One-Time Task Deadline (Date & Time):</label>
+            <label style="font-size:12px; font-weight:700; color:var(--text-body);">One-Time Task Deadline (Tap ya Pick karein):</label>
+            <div id="btnGroupOneTimeDead" class="opt-btn-grid" style="margin-bottom:6px;">
+              <button type="button" class="opt-btn active" onclick="setAdminOneTimeQuick('jald', this)">⚡ Jald</button>
+              <button type="button" class="opt-btn" onclick="setAdminOneTimeQuick('2h', this)">⏱️ +2 Hrs</button>
+              <button type="button" class="opt-btn" onclick="setAdminOneTimeQuick('17:00', this)">🕔 5 PM Today</button>
+              <button type="button" class="opt-btn" onclick="setAdminOneTimeQuick('19:00', this)">🕖 7 PM Today</button>
+            </div>
             <input type="datetime-local" id="adminAdhocDeadline" onchange="updateDeadlinePreview()">
           </div>
-
           <!-- Dynamic Live Deadline Preview Badge -->
           <div id="deadlinePreviewBadge" style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:var(--radius-md); padding:10px 14px; margin-bottom:14px; font-size:12.5px; color:var(--text-main);">
             📅 <b>Daily Routine:</b> Har roz 07:00 PM (Closing Shift)
@@ -1665,7 +1756,8 @@
         <!-- TAB 4: STAFF INSPECTION -->
         <div id="adminTabProgress" class="card hidden">
           <h3 style="color:var(--text-main); margin-top:0; font-size:16px;">📊 Staff Detailed Task Inspection</h3>
-          <select id="adminViewStaffSelect" onchange="fetchStaffProgress()"></select>
+          <div id="adminInspectBtnGrid" class="opt-btn-grid" style="margin-bottom:10px;"><span style="font-size:11.5px; color:var(--text-muted);">Loading staff...</span></div>
+          <select id="adminViewStaffSelect" onchange="fetchStaffProgress()" style="display:none;"></select>
           <div id="staffProgressContent" style="margin-top:15px;"></div>
         </div>
 
@@ -2154,8 +2246,8 @@
         </div>
 
         <label style="font-size:12px; font-weight:600; color:var(--text-body); display:block; margin-bottom:4px;">1️⃣ Kisko Task Dena Hai? (Tap Colleague Chip):</label>
-        <div id="staffQuickTargetChips" class="wa-chip-row" style="margin-bottom:6px;"></div>
-        <select id="staffAssignTargetSelect" onchange="syncStaffChipFromSelect()" style="width:100%; margin-bottom:10px; font-size:12px;">
+        <div id="staffQuickTargetChips" class="opt-btn-grid" style="margin-bottom:10px;"></div>
+        <select id="staffAssignTargetSelect" onchange="syncStaffChipFromSelect()" style="display:none;">
           <option value="">Loading staff list...</option>
         </select>
 
@@ -2964,7 +3056,9 @@
             if(list[i].includes("👤")) selV.options.add(new Option(list[i], list[i]));
           }
           renderWaAdminStaffChips(list);
+          renderAdminDirectStaffButtons(list);
         }).getStaffListForAdmin();
+        initMonthlyDateButtons();
       }
 
       function formatDateTimeLocal(dateTimeVal) {
@@ -3012,6 +3106,104 @@
         h = h % 12;
         if (h === 0) h = 12;
         return (h < 10 ? '0' + h : h) + ':' + m + ' ' + ampm;
+      }
+
+      // =====================================================================
+      // 🔘 DIRECT 1-TAP BUTTON HELPERS (REUSE HIDDEN SELECTS FOR FULL COMPAT)
+      // =====================================================================
+      function setDirectSelectOpt(selectId, groupId, btnEl, callbackName) {
+        var sel = document.getElementById(selectId);
+        var val = btnEl ? (btnEl.getAttribute("data-val") || btnEl.innerText) : "";
+        if (sel) sel.value = val;
+        var grp = document.getElementById(groupId);
+        if (grp) {
+          var cls = grp.classList.contains("opt-month-grid") ? ".opt-month-btn" : ".opt-btn";
+          var btns = grp.querySelectorAll(cls);
+          for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+        }
+        if (btnEl) btnEl.classList.add("active");
+        if (callbackName && typeof window[callbackName] === "function") window[callbackName]();
+      }
+
+      function setDirectTimeOpt(time24, btnEl) {
+        var inp = document.getElementById("adminRecurringTime");
+        if (inp) inp.value = time24;
+        var grp = document.getElementById("btnGroupRecTime");
+        if (grp) {
+          var btns = grp.querySelectorAll(".opt-btn");
+          for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+        }
+        if (btnEl) btnEl.classList.add("active");
+        updateDeadlinePreview();
+      }
+
+      function setAdminOneTimeQuick(mode, btnEl) {
+        var grp = document.getElementById("btnGroupOneTimeDead");
+        if (grp) {
+          var btns = grp.querySelectorAll(".opt-btn");
+          for (var i = 0; i < btns.length; i++) btns[i].classList.remove("active");
+        }
+        if (btnEl) btnEl.classList.add("active");
+        var inp = document.getElementById("adminAdhocDeadline");
+        if (!inp) return;
+        if (mode === "jald") { inp.value = ""; updateDeadlinePreview(); return; }
+        var d = new Date();
+        if (mode === "2h") d = new Date(d.getTime() + 2 * 3600000);
+        else if (mode === "17:00") d.setHours(17, 0, 0, 0);
+        else if (mode === "19:00") d.setHours(19, 0, 0, 0);
+        var pad = function(n) { return n < 10 ? "0" + n : String(n); };
+        inp.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes());
+        updateDeadlinePreview();
+      }
+
+      function initMonthlyDateButtons() {
+        var grid = document.getElementById("adminMonthlyBtnGrid");
+        var sel = document.getElementById("adminMonthlyDate");
+        if (!grid || !sel || grid.children.length > 0) return;
+        var curVal = sel.value || "1st of Month";
+        var html = "";
+        for (var i = 0; i < sel.options.length; i++) {
+          var opt = sel.options[i];
+          var v = opt.value;
+          var shortLbl = v === "Last Day of Month" ? "Last" : String(v.split(" ")[0].replace(/(st|nd|rd|th)$/i, ""));
+          var spanStyle = (v === "Last Day of Month") ? " style=\"grid-column: span 4;\"" : "";
+          var act = (v === curVal) ? " active" : "";
+          html += "<button type=\"button\" class=\"opt-month-btn" + act + "\"" + spanStyle + " data-val=\"" + cockpitEsc(v) + "\" onclick=\"setDirectSelectOpt('adminMonthlyDate', 'adminMonthlyBtnGrid', this, 'updateDeadlinePreview')\">" + cockpitEsc(shortLbl) + "</button>";
+        }
+        grid.innerHTML = html;
+      }
+
+      function renderAdminDirectStaffButtons(list) {
+        var assignGrid = document.getElementById("adminStaffBtnGrid");
+        var inspectGrid = document.getElementById("adminInspectBtnGrid");
+        var items = (list || []).filter(function(x) { return x && !x.includes("----"); });
+        items.sort(function(a, b) {
+          var r = function(x) { return x.includes("All Staff") ? 0 : (x.includes("👤") ? 1 : 2); };
+          return r(a) - r(b);
+        });
+        if (assignGrid) {
+          var selA = document.getElementById("adminStaffSelect");
+          var curA = selA ? selA.value : "";
+          var aHtml = "";
+          items.forEach(function(val) {
+            var clean = val.replace("👤 ", "").replace("🏢 Team: ", "").replace("👥 ", "").trim();
+            var lbl = val.includes("All Staff") ? "👥 All Staff" : (val.includes("🏢") ? ("🏢 " + clean) : ("👤 " + clean.split(" ")[0]));
+            var act = (curA === val) ? " active" : "";
+            aHtml += "<button type=\"button\" class=\"opt-btn" + act + "\" data-val=\"" + cockpitEsc(val) + "\" onclick=\"setDirectSelectOpt('adminStaffSelect', 'adminStaffBtnGrid', this)\">" + cockpitEsc(lbl) + "</button>";
+          });
+          assignGrid.innerHTML = aHtml || "<span style=\"font-size:11.5px; color:var(--text-muted);\">No staff found</span>";
+        }
+        if (inspectGrid) {
+          var selV = document.getElementById("adminViewStaffSelect");
+          var curV = selV ? selV.value : "";
+          var vHtml = "";
+          items.filter(function(x) { return x.includes("👤"); }).forEach(function(val) {
+            var clean = val.replace("👤 ", "").trim();
+            var act = (curV === val) ? " active" : "";
+            vHtml += "<button type=\"button\" class=\"opt-btn" + act + "\" data-val=\"" + cockpitEsc(val) + "\" onclick=\"setDirectSelectOpt('adminViewStaffSelect', 'adminInspectBtnGrid', this, 'fetchStaffProgress')\">👤 " + cockpitEsc(clean.split(" ")[0]) + "</button>";
+          });
+          inspectGrid.innerHTML = vHtml || "<span style=\"font-size:11.5px; color:var(--text-muted);\">No staff found</span>";
+        }
       }
 
       function updateDeadlinePreview() {
