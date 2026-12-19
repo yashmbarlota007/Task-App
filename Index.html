@@ -1407,6 +1407,7 @@
             <button onclick="focusCompletedFeed()" class="btn-outline notif-bell-btn" id="ceoNotifBellBtn" title="Live Completed Tasks Feed (Today)">
               🔔 <span id="ceoNotifCount" class="notif-count-badge" style="display:none;">0</span>
             </button>
+            <button onclick="openShadowControlModal()" id="ceoShadowBtn" class="btn-outline" style="padding: 6px 10px; font-size: 11.5px; font-weight:700;" title="Today Leave & Shadow Assignment">🫂 Shadow</button>
             <button onclick="switchAdminTab('Radar')" class="btn-outline" style="padding: 6px 12px; font-size: 12px;" title="Open & Refresh Operations Radar">
               🔄 Radar
             </button>
@@ -2284,6 +2285,21 @@
       </div>
     </div>
 
+    <!-- 10.5. CEO Absent / Shadow Task Control Modal -->
+    <div id="shadowControlModal" class="modal">
+      <div class="modal-content" style="max-width:500px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border-subtle); padding-bottom:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="color:var(--text-main); margin:0; font-size:16px;">🫂 Leave & Shadow Task Control</h3>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Jo absent hoga uske aaj ke tasks automatically Shadow ko milenge + points Shadow ko credit honge</div>
+          </div>
+          <button onclick="closeShadowControlModal()" class="btn-outline" style="width:28px; height:28px; padding:0; border-radius:50%; font-size:13px;">✕</button>
+        </div>
+        <div id="shadowControlContent" style="max-height:70vh; overflow-y:auto;">Loading Shadow Setup...</div>
+        <button onclick="closeShadowControlModal()" class="btn-outline" style="width:100%; padding:10px; margin-top:12px;">Close</button>
+      </div>
+    </div>
+
     <!-- 11. Staff Sent One-Time Tasks Modal -->
     <div id="staffSentTasksModal" class="modal">
       <div class="modal-content" style="max-width:460px;">
@@ -2995,6 +3011,129 @@
         var wrap = document.getElementById("staffAssignExtrasWrap");
         if (!wrap) return;
         wrap.style.display = wrap.style.display === "none" ? "block" : "none";
+      }
+
+      // =====================================================================
+      // 🫂 CEO SHADOW & ABSENT CONTROL MODAL LOGIC
+      // =====================================================================
+      function updateCeoShadowBtnBadge(absCount) {
+        var btn = document.getElementById("ceoShadowBtn");
+        if (!btn) return;
+        if (absCount > 0) {
+          btn.innerText = "🏖️ " + absCount + " Absent";
+          btn.style.background = "#fef3c7";
+          btn.style.borderColor = "#f59e0b";
+          btn.style.color = "#92400e";
+        } else {
+          btn.innerText = "🫂 Shadow";
+          btn.style.background = "";
+          btn.style.borderColor = "";
+          btn.style.color = "";
+        }
+      }
+
+      function openShadowControlModal() {
+        var modal = document.getElementById("shadowControlModal");
+        var content = document.getElementById("shadowControlContent");
+        if (modal) modal.style.display = "block";
+        if (content) content.innerHTML = "<p style='text-align:center; padding:24px; color:var(--text-muted);'>⏳ Loading Leave & Shadow Rules...</p>";
+        google.script.run.withSuccessHandler(function(data) {
+          renderShadowModalContent(data);
+        }).withFailureHandler(function(err) {
+          if (content) content.innerHTML = "<p style='color:#dc2626; text-align:center;'>Error: " + cockpitEsc(err && err.message ? err.message : err) + "</p>";
+        }).getShadowManagementData();
+      }
+
+      function closeShadowControlModal() {
+        var modal = document.getElementById("shadowControlModal");
+        if (modal) modal.style.display = "none";
+      }
+
+      function renderShadowModalContent(data) {
+        var content = document.getElementById("shadowControlContent");
+        if (!content) return;
+        if (!data || !data.success) {
+          content.innerHTML = "<p style='color:#dc2626; text-align:center;'>Shadow data load nahi ho paya.</p>";
+          return;
+        }
+        updateCeoShadowBtnBadge(data.absentCount || 0);
+        var staff = data.staffList || [];
+        var html = "<div style='background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:11.5px; color:#166534;'>📅 <b>Today (" + cockpitEsc(data.todayDate) + "):</b> Jo absent hai us par 1-tap karein — raat 12 baje automatic Present reset ho jayega!</div>";
+
+        html += "<div style='font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; margin-bottom:8px;'>1️⃣ Aaj Kaun Absent Hai? (1-Tap Toggle)</div>";
+        for (var i = 0; i < staff.length; i++) {
+          var st = staff[i];
+          var encN = encodeURIComponent(st.name).replace(/'/g, "%27");
+          var isAbs = Boolean(st.isAbsentToday);
+          var shadowSub = st.effectiveShadow ? ("➔ Shadow: <b>" + cockpitEsc(st.effectiveShadow) + "</b>") : "<span style='color:#dc2626;'>No Shadow Set</span>";
+          html += "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; margin-bottom:8px; background:" + (isAbs ? "#fffbeb" : "#ffffff") + "; border:1.5px solid " + (isAbs ? "#f59e0b" : "var(--border-subtle)") + "; border-radius:10px;'>";
+          html += "  <div style='min-width:0;'>";
+          html += "    <div style='font-weight:800; font-size:13.5px; color:var(--text-main);'>👤 " + cockpitEsc(st.name) + " <span style='font-size:10.5px; color:var(--text-muted); font-weight:600;'>(" + cockpitEsc(st.role) + ")</span></div>";
+          html += "    <div style='font-size:11.5px; color:#475569; margin-top:2px;'>" + shadowSub + "</div>";
+          html += "  </div>";
+          if (isAbs) {
+            html += "  <button type='button' onclick=\"onToggleStaffAbsent('" + encN + "', false, this)\" style='background:#f59e0b; color:#ffffff; border:none; border-radius:8px; padding:7px 11px; font-size:11.5px; font-weight:800; cursor:pointer; flex-shrink:0;'>🏖️ Absent (ON)</button>";
+          } else {
+            html += "  <button type='button' onclick=\"onToggleStaffAbsent('" + encN + "', true, this)\" style='background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:8px; padding:7px 11px; font-size:11.5px; font-weight:700; cursor:pointer; flex-shrink:0;'>✅ Present</button>";
+          }
+          html += "</div>";
+        }
+
+        html += "<div style='font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; margin:16px 0 8px 0;'>2️⃣ Add / Change Permanent Shadow Rule</div>";
+        html += "<div style='background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:10px; padding:12px;'>";
+        html += "  <label style='font-size:11px; font-weight:700; color:var(--text-body);'>Primary Staff (Jo Absent Hoga):</label>";
+        html += "  <select id='shadowRulePrimarySel' style='margin:4px 0 8px 0; font-size:12.5px;'>";
+        for (var p = 0; p < staff.length; p++) html += "<option value='" + cockpitEsc(staff[p].name) + "'>" + cockpitEsc(staff[p].name) + " (" + cockpitEsc(staff[p].role) + ")</option>";
+        html += "  </select>";
+        html += "  <label style='font-size:11px; font-weight:700; color:var(--text-body);'>Shadow Staff (Jo Kaam + Points Lega):</label>";
+        html += "  <select id='shadowRuleBackupSel' style='margin:4px 0 10px 0; font-size:12.5px;'>";
+        for (var b = 0; b < staff.length; b++) html += "<option value='" + cockpitEsc(staff[b].name) + "'>" + cockpitEsc(staff[b].name) + " (" + cockpitEsc(staff[b].role) + ")</option>";
+        html += "  </select>";
+        html += "  <button type='button' onclick='onSaveShadowRule(this)' class='btn-primary' style='width:100%; padding:10px; font-size:12.5px;'>💾 Save Shadow Rule</button>";
+        html += "  <div id='shadowRuleMsg' style='font-size:11.5px; font-weight:700; text-align:center; margin-top:6px;'></div>";
+        html += "</div>";
+
+        content.innerHTML = html;
+      }
+
+      function onToggleStaffAbsent(encName, markAbsent, btnEl) {
+        var name = "";
+        try { name = decodeURIComponent(encName || ""); } catch(e) { name = encName || ""; }
+        if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳ Saving..."; }
+        var ceoName = (loggedInUser && loggedInUser.name) ? loggedInUser.name : "CEO";
+        google.script.run.withSuccessHandler(function(res) {
+          if (res && res.success) {
+            renderShadowModalContent(res);
+            if (typeof loadAdminRadar === "function") loadAdminRadar();
+            if (typeof loadAdminScoreboard === "function") loadAdminScoreboard();
+          } else {
+            if (btnEl) btnEl.disabled = false;
+            alert((res && res.message) ? res.message : "Error toggling absence");
+            openShadowControlModal();
+          }
+        }).withFailureHandler(function(err) {
+          if (btnEl) btnEl.disabled = false;
+          alert("Error: " + (err && err.message ? err.message : err));
+        }).toggleStaffAbsentToday(name, markAbsent, ceoName);
+      }
+
+      function onSaveShadowRule(btnEl) {
+        var p = document.getElementById("shadowRulePrimarySel") ? document.getElementById("shadowRulePrimarySel").value : "";
+        var s = document.getElementById("shadowRuleBackupSel") ? document.getElementById("shadowRuleBackupSel").value : "";
+        if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳ Saving..."; }
+        google.script.run.withSuccessHandler(function(res) {
+          if (res && res.success) {
+            renderShadowModalContent(res);
+            var msgEl = document.getElementById("shadowRuleMsg");
+            if (msgEl) { msgEl.style.color = "#15803d"; msgEl.innerText = res.message || "Saved!"; }
+          } else {
+            if (btnEl) { btnEl.disabled = false; btnEl.innerText = "💾 Save Shadow Rule"; }
+            alert((res && res.message) ? res.message : "Rule save failed");
+          }
+        }).withFailureHandler(function(err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.innerText = "💾 Save Shadow Rule"; }
+          alert("Error: " + (err && err.message ? err.message : err));
+        }).saveShadowMappingRule(p, s);
       }
 
       function toggleFullAssignForm(forceOpen) {
@@ -4828,7 +4967,11 @@ function renderStaffContent() {
 
             html += "<div class='task-card adhoc' style='border-left-color: " + (isCompleted ? (isSkipped ? "#da3633" : "#2ea043") : "#e67e22") + "; background:#ffffff;'>";
             html += "<div style='display:flex; justify-content:space-between; align-items:center;'>";
-            html += "  <p style='margin:0; font-size:15px; font-weight:bold; color:var(--text-main);'>🔔 Extra Task: <span style='color:var(--primary);'>" + t.task + "</span></p>";
+            var cleanAdTitle = String(t.task || "").replace(/^\[Shadow:[^\]]+\]\s*/i, "");
+            html += "  <div>";
+            if (t.isShadow && t.shadowFor) html += "<div style='display:inline-block; background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px; margin-bottom:4px;'>🫂 Shadow for: " + cockpitEsc(t.shadowFor) + " (+10 Pts for You!)</div>";
+            html += "  <p style='margin:0; font-size:15px; font-weight:bold; color:var(--text-main);'>🔔 Extra Task: <span style='color:var(--primary);'>" + cleanAdTitle + "</span></p>";
+            html += "  </div>";
             if (isCompleted) {
               html += "  <span style='background:" + (isSkipped ? "#fee2e2" : "#d1fae5") + "; color:" + (isSkipped ? "#991b1b" : "#065f46") + "; font-size:10.5px; padding:2px 8px; border-radius:12px; font-weight:bold;'>" + (isSkipped ? "⏭️ Skipped" : "✓ Completed") + "</span>";
             }
@@ -4938,7 +5081,9 @@ function renderStaffContent() {
             var isAllDone = group.every(function(x) { return x.data.status.includes("Uploaded") || x.data.status.includes("Completed") || x.data.status.includes("Skipped"); });
             html += "<div class='task-card " + (isAllDone ? "all-done-card" : "") + "'>";
             html += "<div style='display:flex; justify-content:space-between; align-items:center;'>";
-            html += "<div style='display:flex; align-items:center; gap:6px;'><h3 style='margin:0; font-size:15px; color:var(--primary);'>📌 " + mainTask + "</h3>" + (isAllDone ? "<span style='background:var(--success-light); color:var(--success-text); border:1px solid var(--success-border); font-size:10.5px; padding:2px 8px; border-radius:12px; font-weight:bold;'>✓ Completed</span>" : "") + "</div>";
+            var cleanRoutineHead = String(mainTask || "").replace(/^\[Shadow:[^\]]+\]\s*/i, "");
+            var shadowBadgeRoutine = (firstTask.isShadow && firstTask.shadowFor) ? "<div style='display:inline-block; background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px; margin-bottom:4px;'>🫂 Shadow for: " + cockpitEsc(firstTask.shadowFor) + " (+10 Pts for You!)</div>" : "";
+            html += "<div style='flex:1;'>" + shadowBadgeRoutine + "<div style='display:flex; align-items:center; gap:6px; flex-wrap:wrap;'><h3 style='margin:0; font-size:15px; color:" + (firstTask.isShadow ? "#7c3aed" : "var(--primary)") + ";'>📌 " + cleanRoutineHead + "</h3>" + (isAllDone ? "<span style='background:var(--success-light); color:var(--success-text); border:1px solid var(--success-border); font-size:10.5px; padding:2px 8px; border-radius:12px; font-weight:bold;'>✓ Completed</span>" : "") + "</div></div>";
             if (firstTask.timeSlot) {
               html += "<span style='font-size:10px; background:#1f6feb; color:white; padding:2px 8px; border-radius:10px; text-transform:uppercase; font-weight:bold;'>" + firstTask.timeSlot + "</span>";
             }
@@ -5709,6 +5854,7 @@ function renderStaffContent() {
             document.getElementById("pulseCompleted").innerText = radar.pulse.totalCompleted;
             document.getElementById("pulseOverdue").innerText = radar.pulse.totalOverdue;
             document.getElementById("pulseEfficiency").innerText = radar.pulse.executionRate + "%";
+          updateCeoShadowBtnBadge(radar.absentCount || 0);
 
             var completions = radar.recentCompletions || [];
             updateCeoNotifBadge(completions.length);
@@ -5928,6 +6074,11 @@ function renderRadarCards() {
     html += '    <div>';
     html += '      <div style="color:var(--text-main); font-size:15px; font-weight:800; line-height:1.2;">👤 ' + s.name + '</div>';
     html += '      <span style="background:var(--bg-subtle); color:var(--text-muted); font-size:10.5px; padding:1px 6px; border-radius:4px; font-weight:600; border:1px solid var(--border-subtle);">' + s.role + '</span>';
+    if (s.isAbsentToday) {
+      html += '      <span style="background:#fef3c7; color:#92400e; border:1px solid #fde68a; font-size:10px; padding:1px 6px; border-radius:4px; font-weight:800; margin-left:4px;">🏖️ Absent • Shadow: ' + cockpitEsc(s.coveredByShadow || "None") + '</span>';
+    } else if (s.shadowingFor && s.shadowingFor.length > 0) {
+      html += '      <span style="background:#f3e8ff; color:#6b21a8; border:1px solid #d8b4fe; font-size:10px; padding:1px 6px; border-radius:4px; font-weight:800; margin-left:4px;">🫂 Covering: ' + cockpitEsc(s.shadowingFor.join(", ")) + '</span>';
+    }
     html += '    </div>';
     html += '  </div>';
     html += '  <div style="text-align:right;">';
