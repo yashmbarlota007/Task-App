@@ -718,7 +718,245 @@ function getRoleOnboardingGuide(roleName) {
 // 2. Legacy 15-Column Layout (Daily cols 0-4, Weekly cols 5-9, Monthly cols 10-14)
 // Priority: Sheet named after Staff Name (e.g. "Komal Gurap") -> Sheet named after Role (e.g. "Accountant")
 // =====================================================================
-function getTasksForRole(role, staffName) {
+// =====================================================================
+// 🫂 SHADOW TASK ENGINE (OPTION 1: 1-TAP ABSENT / LEAVE COVERAGE + POINTS)
+// =====================================================================
+function getShadowSsHelper() {
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function ensureShadowSheets(ss) {
+  ss = ss || getShadowSsHelper();
+  var cfg = ss.getSheetByName("Shadow_Config");
+  if (!cfg) {
+    cfg = ss.insertSheet("Shadow_Config");
+    cfg.appendRow(["Primary Staff", "Primary Role", "Shadow Staff", "Shadow Role", "Updated At"]);
+  }
+  if (cfg.getLastRow() <= 1) {
+    var ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+    cfg.appendRow(["Komal Gurap", "Accountant", "Rekha lotke", "CRM", ts]);
+    cfg.appendRow(["Rekha lotke", "CRM", "Vrushali Kardile", "SMM", ts]);
+    cfg.appendRow(["Vishal Gunjal", "Store Manager", "Shubham Bade", "MIS", ts]);
+  }
+  var abs = ss.getSheetByName("Daily_Absences");
+  if (!abs) {
+    abs = ss.insertSheet("Daily_Absences");
+    abs.appendRow(["Date", "Absent Staff", "Shadow Staff", "Marked By", "Status", "Updated At"]);
+  }
+  return { cfg: cfg, abs: abs };
+}
+
+function normalizeShadowKey(name) {
+  return String(name || "").replace("👤 ", "").trim().toUpperCase();
+}
+
+function getShadowRulesMap(ss) {
+  var sheets = ensureShadowSheets(ss);
+  var data = sheets.cfg.getDataRange().getValues();
+  var map = {};
+  var list = [];
+  for (var i = 1; i < data.length; i++) {
+    var pName = data[i][0] ? String(data[i][0]).trim() : "";
+    var pRole = data[i][1] ? String(data[i][1]).trim() : "";
+    var sName = data[i][2] ? String(data[i][2]).trim() : "";
+    var sRole = data[i][3] ? String(data[i][3]).trim() : "";
+    if (!pName || !sName) continue;
+    var key = normalizeShadowKey(pName);
+    map[key] = { primary: pName, primaryRole: pRole, shadow: sName, shadowRole: sRole, rowIdx: i + 1 };
+  }
+  Object.keys(map).forEach(function(k) { list.push(map[k]); });
+  return { map: map, list: list };
+}
+
+function getTodayAbsenceState(ss) {
+  ss = ss || getShadowSsHelper();
+  var sheets = ensureShadowSheets(ss);
+  var tz = Session.getScriptTimeZone();
+  var todayStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  var data = sheets.abs.getDataRange().getValues();
+  var latestByStaff = {};
+  for (var i = 1; i < data.length; i++) {
+    var rawDate = data[i][0];
+    var dStr = "";
+    if (rawDate instanceof Date && !isNaN(rawDate.getTime())) {
+      dStr = Utilities.formatDate(rawDate, tz, "yyyy-MM-dd");
+    } else if (rawDate) {
+      dStr = String(rawDate).trim().slice(0, 10);
+    }
+    if (dStr !== todayStr) continue;
+    var aName = data[i][1] ? String(data[i][1]).trim() : "";
+    var sName = data[i][2] ? String(data[i][2]).trim() : "";
+    var markedBy = data[i][3] ? String(data[i][3]).trim() : "CEO";
+    var status = data[i][4] ? String(data[i][4]).trim().toUpperCase() : "ACTIVE";
+    if (!aName) continue;
+    latestByStaff[normalizeShadowKey(aName)] = {
+      absentName: aName,
+      shadowName: sName,
+      markedBy: markedBy,
+      status: status,
+      isActive: (status === "ACTIVE")
+    };
+  }
+  var activeAbsents = {};
+  Object.keys(latestByStaff).forEach(function(k) {
+    if (latestByStaff[k].isActive) activeAbsents[k] = latestByStaff[k];
+  });
+  return { todayStr: todayStr, activeAbsents: activeAbsents };
+}
+
+function resolveActiveShadow(primaryName, rulesMap, activeAbsents) {
+  var curKey = normalizeShadowKey(primaryName);
+  var rule = rulesMap[curKey];
+  if (!rule || !rule.shadow) return "";
+  var visited = {};
+  visited[curKey] = true;
+  var candidate = rule.shadow;
+  for (var hop = 0; hop < 3; hop++) {
+    var candKey = normalizeShadowKey(candidate);
+    if (!activeAbsents[candKey]) return candidate;
+    if (visited[candKey]) break;
+    visited[candKey] = true;
+    var nextRule = rulesMap[candKey];
+    if (!nextRule || !nextRule.shadow) break;
+    candidate = nextRule.shadow;
+  }
+  return rule.shadow;
+}
+
+function getPrimaryStaffCoveredTodayBy(shadowStaffName, ss) {
+  ss = ss || getShadowSsHelper();
+  var shadowKey = normalizeShadowKey(shadowStaffName);
+  if (!shadowKey) return [];
+  var rules = getShadowRulesMap(ss).map;
+  var absState = getTodayAbsenceState(ss).activeAbsents;
+  var covered = [];
+  Object.keys(absState).forEach(function(absKey) {
+    var absInfo = absState[absKey];
+    var effectiveShadow = resolveActiveShadow(absInfo.absentName, rules, absState) || absInfo.shadowName;
+    if (effectiveShadow && normalizeShadowKey(effectiveShadow) === shadowKey) {
+      covered.push(absInfo.absentName);
+    }
+  });
+  return covered;
+}
+
+function isRoutineDueTodayServer(deadlineStr, freqType, nowDate) {
+  var freq = String(freqType || "Daily").toLowerCase();
+  if (freq.indexOf("daily") !== -1) return true;
+  var now = nowDate || new Date();
+  var lower = String(deadlineStr || "").toLowerCase().trim();
+  if (freq.indexOf("weekly") !== -1) {
+    var daysArr = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    var curDay = now.getDay();
+    var targetDay = -1;
+    for (var d = 0; d < daysArr.length; d++) {
+      if (lower.indexOf(daysArr[d]) !== -1 || lower.indexOf(daysArr[d].slice(0, 3)) !== -1) { targetDay = d; break; }
+    }
+    if (targetDay === -1) targetDay = 1;
+    return curDay === targetDay;
+  }
+  if (freq.indexOf("monthly") !== -1) {
+    var cleaned = lower.replace(/(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)?/i, "").replace(/(\d{1,2})\s*(am|pm)/i, "").trim();
+    var m = cleaned.match(/(\d{1,2})(?:st|nd|rd|th)?/i);
+    var curDate = now.getDate();
+    if (lower.indexOf("last") !== -1) {
+      var lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      return curDate === lastDay;
+    }
+    var tDate = m ? parseInt(m[1], 10) : 1;
+    return curDate === tDate;
+  }
+  return true;
+}
+
+function getShadowManagementData() {
+  var ss = getShadowSsHelper();
+  var rulesObj = getShadowRulesMap(ss);
+  var absObj = getTodayAbsenceState(ss);
+  var master = ss.getSheetByName("staff master");
+  var staffList = [];
+  var seen = {};
+  if (master && master.getLastRow() > 1) {
+    var mData = master.getDataRange().getValues();
+    for (var i = 1; i < mData.length; i++) {
+      var sName = mData[i][1] ? String(mData[i][1]).trim() : "";
+      var sRole = mData[i][5] ? String(mData[i][5]).trim() : (mData[i][4] ? String(mData[i][4]).trim() : "Staff");
+      var rLow = sRole.toLowerCase();
+      if (!sName || rLow === "owner" || rLow === "ceo" || rLow === "admin" || isExcludedSalesRole(sRole)) continue;
+      var key = normalizeShadowKey(sName);
+      if (seen[key]) continue;
+      seen[key] = true;
+      var rule = rulesObj.map[key];
+      var isAbsent = Boolean(absObj.activeAbsents[key]);
+      var effectiveShadow = isAbsent ? resolveActiveShadow(sName, rulesObj.map, absObj.activeAbsents) : (rule ? rule.shadow : "");
+      staffList.push({
+        name: sName,
+        role: sRole,
+        isAbsentToday: isAbsent,
+        configuredShadow: rule ? rule.shadow : "",
+        effectiveShadow: effectiveShadow
+      });
+    }
+  }
+  var absentCount = Object.keys(absObj.activeAbsents).length;
+  return {
+    success: true,
+    todayDate: absObj.todayStr,
+    absentCount: absentCount,
+    staffList: staffList,
+    rules: rulesObj.list
+  };
+}
+
+function toggleStaffAbsentToday(absentName, markAbsent, markedBy) {
+  var ss = getShadowSsHelper();
+  var cleanAbsent = String(absentName || "").replace("👤 ", "").trim();
+  if (!cleanAbsent) return { success: false, message: "Staff name missing!" };
+  var sheets = ensureShadowSheets(ss);
+  var rulesObj = getShadowRulesMap(ss);
+  var absObj = getTodayAbsenceState(ss);
+  var rule = rulesObj.map[normalizeShadowKey(cleanAbsent)];
+  var shadowName = rule ? rule.shadow : "";
+  if (markAbsent && !shadowName) {
+    return { success: false, message: cleanAbsent + " ka koi Shadow set nahi hai — pehle neeche Shadow assign karein!" };
+  }
+  var tz = Session.getScriptTimeZone();
+  var now = new Date();
+  var nowStr = Utilities.formatDate(now, tz, "yyyy-MM-dd HH:mm:ss");
+  var canonicalAbsent = rule ? rule.primary : cleanAbsent;
+  var statusVal = markAbsent ? "ACTIVE" : "CANCELLED";
+  sheets.abs.appendRow([absObj.todayStr, canonicalAbsent, shadowName, String(markedBy || "CEO"), statusVal, nowStr]);
+  SpreadsheetApp.flush();
+  var updated = getShadowManagementData();
+  updated.message = markAbsent ? ("🏖️ " + canonicalAbsent + " Absent marked ➔ Shadow: " + shadowName + " ON!") : ("✅ " + canonicalAbsent + " marked Present (Shadow OFF).");
+  return updated;
+}
+
+function saveShadowMappingRule(primaryStaff, shadowStaff) {
+  var ss = getShadowSsHelper();
+  var pClean = String(primaryStaff || "").replace("👤 ", "").trim();
+  var sClean = String(shadowStaff || "").replace("👤 ", "").trim();
+  if (!pClean || !sClean) return { success: false, message: "Primary aur Shadow dono chunein!" };
+  if (normalizeShadowKey(pClean) === normalizeShadowKey(sClean)) return { success: false, message: "Primary aur Shadow same staff nahi ho sakte!" };
+  var pRole = getStaffRoleByName(pClean);
+  var sRole = getStaffRoleByName(sClean);
+  if (isExcludedSalesRole(pRole) || isExcludedSalesRole(sRole)) return { success: false, message: "Salesman role excluded hai." };
+  var sheets = ensureShadowSheets(ss);
+  var rulesObj = getShadowRulesMap(ss);
+  var ts = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm");
+  var existing = rulesObj.map[normalizeShadowKey(pClean)];
+  if (existing && existing.rowIdx) {
+    sheets.cfg.getRange(existing.rowIdx, 1, 1, 5).setValues([[pClean, pRole, sClean, sRole, ts]]);
+  } else {
+    sheets.cfg.appendRow([pClean, pRole, sClean, sRole, ts]);
+  }
+  SpreadsheetApp.flush();
+  var updated = getShadowManagementData();
+  updated.message = "✅ Shadow Rule Saved: " + pClean + " ➔ " + sClean;
+  return updated;
+}
+
+function getTasksForRole(role, staffName, skipShadow) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var taskList = [];
   var roleClean = role ? role.toLowerCase().trim() : "";
@@ -1155,6 +1393,34 @@ function getTasksForRole(role, staffName) {
         });
       }
     }
+  }
+
+  // 5.5 SHADOW TASKS COVERAGE (If today any primary staff is absent and this staff is their active shadow)
+  if (!skipShadow && staffClean) {
+    try {
+      var coveredList = getPrimaryStaffCoveredTodayBy(staffClean, ss);
+      var nowShadow = new Date();
+      for (var cs = 0; cs < coveredList.length; cs++) {
+        var absStaff = coveredList[cs];
+        var absRole = getStaffRoleByName(absStaff);
+        var absTasks = getTasksForRole(absRole, absStaff, true) || [];
+        for (var at = 0; at < absTasks.length; at++) {
+          var orig = absTasks[at];
+          if (!isRoutineDueTodayServer(orig.deadline, orig.type, nowShadow)) continue;
+          // Shallow clone with [Shadow: Primary] prefix so completions & points credit 100% to the Shadow
+          var cloned = {};
+          Object.keys(orig).forEach(function(k) { cloned[k] = orig[k]; });
+          cloned.origTaskName = orig.task;
+          cloned.task = "[Shadow: " + absStaff + "] " + String(orig.task || "").replace(/^\[assigned\]\s*/i, "");
+          cloned.isShadow = true;
+          cloned.shadowFor = absStaff;
+          cloned.status = "Pending ⏳";
+          cloned.isDone = false;
+          cloned.proofUrl = "";
+          taskList.push(cloned);
+        }
+      }
+    } catch(shErr) { Logger.log("Shadow task merge error: " + shErr); }
   }
 
   // 6. SYNCHRONIZE WITH LIVE SUBMISSIONS (TODAY FOR DAILY, THIS WEEK FOR WEEKLY, THIS MONTH FOR MONTHLY)
@@ -2070,7 +2336,7 @@ function getTasksAssignedByStaff(assignerName) {
 }
 
 // 📌 FETCH ONLY EXTRA (ONE TIME) TASKS FOR EXTRA TASKS TAB
-function getAdhocTasksForStaff(staffName) {
+function getAdhocTasksForStaff(staffName, skipShadow) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var tasks = [];
   var role = String(getStaffRoleByName(staffName)).toLowerCase().trim();
@@ -2317,6 +2583,34 @@ function getAdhocTasksForStaff(staffName) {
       }
     }
   } catch(e) {}
+
+  // Shadow One-Time Tasks for absent primary staff covered today
+  if (!skipShadow && staffName) {
+    try {
+      var coveredAdhocList = getPrimaryStaffCoveredTodayBy(staffName, ss);
+      for (var ca = 0; ca < coveredAdhocList.length; ca++) {
+        var absPName = coveredAdhocList[ca];
+        var absAdhocs = getAdhocTasksForStaff(absPName, true) || [];
+        for (var ai = 0; ai < absAdhocs.length; ai++) {
+          var aOrig = absAdhocs[ai];
+          var shTitle = "[Shadow: " + absPName + "] " + aOrig.task;
+          var shKey = shTitle.toLowerCase().replace(/[^a-z0-9]/g, "");
+          var shadowSubStatus = completedMap[shKey] || "";
+          var shadowIsDone = Boolean(shadowSubStatus);
+          if (aOrig.isCompleted && !shadowIsDone) continue;
+          var aClone = {};
+          Object.keys(aOrig).forEach(function(k) { aClone[k] = aOrig[k]; });
+          aClone.origTaskName = aOrig.task;
+          aClone.task = shTitle;
+          aClone.isShadow = true;
+          aClone.shadowFor = absPName;
+          aClone.status = shadowIsDone ? shadowSubStatus : "Pending ⏳";
+          aClone.isCompleted = shadowIsDone;
+          tasks.push(aClone);
+        }
+      }
+    } catch(shAdErr) {}
+  }
 
   return tasks;
 }
@@ -2681,7 +2975,11 @@ function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadl
     var adhocSheet = ss.getSheetByName("Adhoc_Tasks");
     if(adhocSheet) {
       if (adhocIndex > 0 && adhocIndex + 1 <= adhocSheet.getLastRow()) {
-        adhocSheet.getRange(adhocIndex + 1, 5).setValue(finalStatusDisplay);
+        var strippedTaskCheck = String(taskName || "").replace(/^\[Shadow:[^\]]+\]\s*/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        var rowDescCheck = String(adhocSheet.getRange(adhocIndex + 1, 3).getValue() || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!strippedTaskCheck || !rowDescCheck || rowDescCheck.indexOf(strippedTaskCheck) !== -1 || strippedTaskCheck.indexOf(rowDescCheck) !== -1) {
+          adhocSheet.getRange(adhocIndex + 1, 5).setValue(finalStatusDisplay);
+        }
       } else {
         // Match by staff and task description
         var aData = adhocSheet.getDataRange().getValues();
@@ -2832,7 +3130,8 @@ function ensureVideoColumnOnAllTaskSheets() {
   var systemSheets = {
     "password": true, "staff master": true, "task_submissions": true,
     "shift_handovers": true, "attendance": true, "orders": true,
-    "order_logs": true, "crm": true, "help_tickets": true
+    "order_logs": true, "crm": true, "help_tickets": true,
+    "shadow_config": true, "daily_absences": true
   };
 
   var results = [];
@@ -2959,6 +3258,12 @@ function getCeoOperationsRadar() {
 
   var now = new Date();
   var nowMinutes = now.getHours() * 60 + now.getMinutes();
+  var radarRulesMap = {};
+  var radarAbsentsMap = {};
+  try {
+    radarRulesMap = getShadowRulesMap(ss).map;
+    radarAbsentsMap = getTodayAbsenceState(ss).activeAbsents;
+  } catch(e) {}
 
   for (var s = 0; s < activeStaff.length; s++) {
     var member = activeStaff[s];
@@ -3030,9 +3335,20 @@ function getCeoOperationsRadar() {
     totalOverdue += sOverdue;
     totalPending += sPending;
 
+    var memKey = normalizeShadowKey(member.name);
+    var isAbsentMem = Boolean(radarAbsentsMap[memKey]);
+    var coveredByMem = isAbsentMem ? resolveActiveShadow(member.name, radarRulesMap, radarAbsentsMap) : "";
+    var coveringList = getPrimaryStaffCoveredTodayBy(member.name, ss);
+    if (isAbsentMem && sOverdue > 0) {
+      totalOverdue = Math.max(0, totalOverdue - sOverdue);
+      sOverdue = 0;
+    }
     var sRate = dailyTasks.length > 0 ? Math.round((sCompleted / dailyTasks.length) * 100) : 100;
 
     staffResults.push({
+      isAbsentToday: isAbsentMem,
+      coveredByShadow: coveredByMem,
+      shadowingFor: coveringList,
       name: member.name,
       role: member.role,
       phone: member.phone,
@@ -3084,6 +3400,7 @@ function getCeoOperationsRadar() {
       stageBreakdown: stageBreakdown,
       activeOrders: activeOrders.slice(0, 30)
     },
+    absentCount: Object.keys(radarAbsentsMap).length,
     recentCompletions: getCeoCompletedTasksFeed(250),
     ceoContact: getCeoContactInfo()
   };
@@ -3515,9 +3832,26 @@ function getCompanyOperationsReport(period) {
     var weeklyRoutine = rTasks.filter(function(t) { return t.type === 'Weekly'; });
     var monthlyRoutine = rTasks.filter(function(t) { return t.type === 'Monthly'; });
 
+    var compAbsMap = {};
+    var compRulesMap = {};
     if (periodClean === 'today' || periodClean === 'daily') {
-      st.assignedCount = Math.max(st.completedCount, dailyRoutine.length);
+      try {
+        compRulesMap = getShadowRulesMap(ss).map;
+        compAbsMap = getTodayAbsenceState(ss).activeAbsents;
+      } catch(e) {}
+    }
+    if (periodClean === 'today' || periodClean === 'daily') {
+      var isStAbs = Boolean(compAbsMap[normalizeShadowKey(st.name)]);
+      st.isAbsentToday = isStAbs;
+      st.coveredByShadow = isStAbs ? resolveActiveShadow(st.name, compRulesMap, compAbsMap) : "";
+      if (isStAbs) {
+        st.assignedCount = st.completedCount;
+        st.missedCount = 0;
+      } else {
+        st.assignedCount = Math.max(st.completedCount, dailyRoutine.length);
+      }
       var todayDateKey = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+      if (!st.isAbsentToday) {
       for (var d = 0; d < dailyRoutine.length; d++) {
         var dt = dailyRoutine[d];
         var isDup = dt.subTask && (dt.subTask.trim().toLowerCase() === dt.task.trim().toLowerCase() || dt.subTask.trim().toLowerCase() === 'action required');
@@ -3547,6 +3881,7 @@ function getCompanyOperationsReport(period) {
           st.tasks.push(pendingItem);
           taskSubmissionsList.push(pendingItem);
         }
+      }
       }
     } else if (periodClean === 'yesterday') {
       st.assignedCount = Math.max(st.completedCount, dailyRoutine.length);
