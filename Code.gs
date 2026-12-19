@@ -2534,8 +2534,9 @@ function getCeoContactInfo() {
 // =====================================================================
 // 📌 CEO LIVE COMPLETED TASKS FEED (TODAY'S ACTIVITY STREAM)
 // =====================================================================
-function getCeoCompletedTasksFeed(limit) {
-  limit = limit || 50;
+function getCeoCompletedTasksFeed(limitOrMode, targetDateStr) {
+  var isCustomDate = (String(limitOrMode || "").toLowerCase() === "custom" && targetDateStr);
+  var maxLimit = (typeof limitOrMode === "number" && limitOrMode > 0) ? limitOrMode : 250;
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sheet = ss.getSheetByName("Task_Submissions");
   if (!sheet || sheet.getLastRow() <= 1) return [];
@@ -2547,8 +2548,17 @@ function getCeoCompletedTasksFeed(limit) {
   var tz = Session.getScriptTimeZone();
   var now = new Date();
   var todayStr = Utilities.formatDate(now, tz, "yyyy-MM-dd");
+  var yesterdayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  var yesterdayStr = Utilities.formatDate(yesterdayDate, tz, "yyyy-MM-dd");
+
+  var dow = now.getDay();
+  var diffToMon = (dow === 0 ? -6 : 1) - dow;
+  var startThisWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon, 0, 0, 0, 0);
+  var startLastWeek = new Date(startThisWeek.getTime() - (7 * 24 * 60 * 60 * 1000));
+  var startThisWeekStr = Utilities.formatDate(startThisWeek, tz, "yyyy-MM-dd");
+  var startLastWeekStr = Utilities.formatDate(startLastWeek, tz, "yyyy-MM-dd");
+
   var list = [];
-  var fallbackList = [];
 
   for (var i = data.length - 1; i >= 1; i--) {
     var rawDate = data[i][0];
@@ -2557,7 +2567,20 @@ function getCeoCompletedTasksFeed(limit) {
     if (isNaN(subDate.getTime())) continue;
 
     var dateStr = Utilities.formatDate(subDate, tz, "yyyy-MM-dd");
+    if (isCustomDate) {
+      if (dateStr !== targetDateStr) continue;
+    } else {
+      // Default feed includes Today + Yesterday + This Week + Last Week (stopped once older than Last Week start)
+      if (dateStr < startLastWeekStr) {
+        if (list.length > 0) break;
+        else continue;
+      }
+    }
+
     var isToday = (dateStr === todayStr);
+    var isYesterday = (dateStr === yesterdayStr);
+    var isThisWeek = (dateStr >= startThisWeekStr && dateStr <= todayStr);
+    var isLastWeek = (dateStr >= startLastWeekStr && dateStr < startThisWeekStr);
 
     var staffName = data[i][1] ? data[i][1].toString().trim() : "Staff";
     var role = data[i][2] ? data[i][2].toString().trim() : "Staff";
@@ -2573,11 +2596,18 @@ function getCeoCompletedTasksFeed(limit) {
     var points = parseFloat(data[i][10]) || 0;
 
     var photoUrl = extractSubmissionPhotoUrl(rawFormula, rawLink);
+    var shortDate = Utilities.formatDate(subDate, tz, "dd MMM (EEE)");
+    var dateLabel = isToday ? (shortDate + " • Aaj (Today)") : (isYesterday ? (shortDate + " • Kal (Yesterday)") : shortDate);
 
-    var item = {
+    list.push({
       submitTimestamp: Utilities.formatDate(subDate, tz, "yyyy-MM-dd HH:mm:ss"),
-      timeDisplay: (isToday ? "" : Utilities.formatDate(subDate, tz, "dd-MMM ") ) + submitTime,
+      dateKey: dateStr,
+      dateLabel: dateLabel,
+      timeDisplay: submitTime,
       isToday: isToday,
+      isYesterday: isYesterday,
+      isThisWeek: isThisWeek,
+      isLastWeek: isLastWeek,
       staffName: staffName,
       role: role,
       taskType: taskType,
@@ -2591,17 +2621,12 @@ function getCeoCompletedTasksFeed(limit) {
       photoUrl: photoUrl,
       proofLabel: rawLink,
       hasPhoto: Boolean(photoUrl)
-    };
+    });
 
-    if (isToday) {
-      list.push(item);
-      if (list.length >= limit) break;
-    } else if (fallbackList.length < 15) {
-      fallbackList.push(item);
-    }
+    if (list.length >= maxLimit) break;
   }
 
-  return list.length > 0 ? list : fallbackList;
+  return list;
 }
 
 function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadline, base64Data, mimeType, fileName, isAdhoc, adhocIndex, actionType) {
@@ -3059,7 +3084,7 @@ function getCeoOperationsRadar() {
       stageBreakdown: stageBreakdown,
       activeOrders: activeOrders.slice(0, 30)
     },
-    recentCompletions: getCeoCompletedTasksFeed(50),
+    recentCompletions: getCeoCompletedTasksFeed(250),
     ceoContact: getCeoContactInfo()
   };
 }
