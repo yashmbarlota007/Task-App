@@ -3058,21 +3058,31 @@
         }
         updateCeoShadowBtnBadge(data.absentCount || 0);
         var staff = data.staffList || [];
-        var html = "<div style='background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:11.5px; color:#166534;'>📅 <b>Today (" + cockpitEsc(data.todayDate) + "):</b> Jo absent hai us par 1-tap karein — raat 12 baje automatic Present reset ho jayega!</div>";
+        var html = "<div style='background:#f0fdf4; border:1px solid #bbf7d0; border-radius:10px; padding:10px 12px; margin-bottom:10px; font-size:11.5px; color:#166534;'>📅 <b>Today (" + cockpitEsc(data.todayDate) + "):</b> Ek din mein sirf <b>1 staff</b> chutti le sakta hai (sirf <b>MIS exempt</b> hain).</div>";
+        if (data.nonMisAbsentName) {
+          html += "<div style='background:#fef2f2; border:1.5px solid #fecaca; border-radius:10px; padding:9px 12px; margin-bottom:12px; font-size:11.5px; color:#991b1b;'>🔒 <b>Chutti Lock Active:</b> Aaj <b>" + cockpitEsc(data.nonMisAbsentName) + "</b> Absent hain — baaki kisi ko aaj chutti nahi milegi (sirf MIS ko chhodke).</div>";
+        }
 
         html += "<div style='font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; margin-bottom:8px;'>1️⃣ Aaj Kaun Absent Hai? (1-Tap Toggle)</div>";
         for (var i = 0; i < staff.length; i++) {
           var st = staff[i];
           var encN = encodeURIComponent(st.name).replace(/'/g, "%27");
           var isAbs = Boolean(st.isAbsentToday);
-          var shadowSub = st.effectiveShadow ? ("➔ Shadow: <b>" + cockpitEsc(st.effectiveShadow) + "</b>") : "<span style='color:#dc2626;'>No Shadow Set</span>";
-          html += "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; margin-bottom:8px; background:" + (isAbs ? "#fffbeb" : "#ffffff") + "; border:1.5px solid " + (isAbs ? "#f59e0b" : "var(--border-subtle)") + "; border-radius:10px;'>";
+          var isLock = Boolean(st.isLockedToday);
+          var misTag = st.isMisExempt ? " <span style='background:#dbeafe; color:#1e40af; font-size:9.5px; padding:1px 6px; border-radius:4px; font-weight:700;'>MIS Exempt</span>" : "";
+          var shadowSub = st.effectiveShadow ? ("➔ Shadow: <b>" + cockpitEsc(st.effectiveShadow) + "</b>") : (isAbs ? "<span style='color:#b45309;'>Tasks stayed as-is (No chain / Exempt)</span>" : (st.configuredShadow ? ("➔ Shadow: <b>" + cockpitEsc(st.configuredShadow) + "</b>") : (st.isMisExempt ? "<span style='color:#1e40af;'>MIS Exempt (No Shadow Needed)</span>" : "<span style='color:#dc2626;'>No Shadow Set</span>")));
+          var cardBg = isAbs ? "#fffbeb" : (isLock ? "#f8fafc" : "#ffffff");
+          var cardBorder = isAbs ? "#f59e0b" : (isLock ? "#e2e8f0" : "var(--border-subtle)");
+          html += "<div style='display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; margin-bottom:8px; background:" + cardBg + "; border:1.5px solid " + cardBorder + "; border-radius:10px; opacity:" + (isLock ? "0.78" : "1") + ";'>";
           html += "  <div style='min-width:0;'>";
-          html += "    <div style='font-weight:800; font-size:13.5px; color:var(--text-main);'>👤 " + cockpitEsc(st.name) + " <span style='font-size:10.5px; color:var(--text-muted); font-weight:600;'>(" + cockpitEsc(st.role) + ")</span></div>";
+          html += "    <div style='font-weight:800; font-size:13.5px; color:var(--text-main);'>👤 " + cockpitEsc(st.name) + " <span style='font-size:10.5px; color:var(--text-muted); font-weight:600;'>(" + cockpitEsc(st.role) + ")</span>" + misTag + "</div>";
           html += "    <div style='font-size:11.5px; color:#475569; margin-top:2px;'>" + shadowSub + "</div>";
+          if (isLock && st.lockReason) html += "    <div style='font-size:10.5px; color:#b91c1c; font-weight:700; margin-top:2px;'>" + cockpitEsc(st.lockReason) + "</div>";
           html += "  </div>";
           if (isAbs) {
             html += "  <button type='button' onclick=\"onToggleStaffAbsent('" + encN + "', false, this)\" style='background:#f59e0b; color:#ffffff; border:none; border-radius:8px; padding:7px 11px; font-size:11.5px; font-weight:800; cursor:pointer; flex-shrink:0;'>🏖️ Absent (ON)</button>";
+          } else if (isLock) {
+            html += "  <button type='button' disabled title='" + cockpitEsc(st.lockReason || "Locked") + "' style='background:#e2e8f0; color:#64748b; border:1px solid #cbd5e1; border-radius:8px; padding:7px 11px; font-size:11.5px; font-weight:700; cursor:not-allowed; flex-shrink:0;'>🔒 Locked</button>";
           } else {
             html += "  <button type='button' onclick=\"onToggleStaffAbsent('" + encN + "', true, this)\" style='background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:8px; padding:7px 11px; font-size:11.5px; font-weight:700; cursor:pointer; flex-shrink:0;'>✅ Present</button>";
           }
