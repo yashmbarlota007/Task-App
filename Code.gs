@@ -804,22 +804,17 @@ function getTodayAbsenceState(ss) {
   return { todayStr: todayStr, activeAbsents: activeAbsents };
 }
 
+function isMisExemptRole(role) {
+  return String(role || "").toLowerCase().trim() === "mis";
+}
+
 function resolveActiveShadow(primaryName, rulesMap, activeAbsents) {
+  // Direct 1-level shadow ONLY (no automatic chaining onto a 3rd staff member)
   var curKey = normalizeShadowKey(primaryName);
   var rule = rulesMap[curKey];
   if (!rule || !rule.shadow) return "";
-  var visited = {};
-  visited[curKey] = true;
-  var candidate = rule.shadow;
-  for (var hop = 0; hop < 3; hop++) {
-    var candKey = normalizeShadowKey(candidate);
-    if (!activeAbsents[candKey]) return candidate;
-    if (visited[candKey]) break;
-    visited[candKey] = true;
-    var nextRule = rulesMap[candKey];
-    if (!nextRule || !nextRule.shadow) break;
-    candidate = nextRule.shadow;
-  }
+  // If direct shadow is ALSO absent today, tasks remain as-is (do not chain forward)
+  if (activeAbsents && activeAbsents[normalizeShadowKey(rule.shadow)]) return "";
   return rule.shadow;
 }
 
@@ -829,15 +824,30 @@ function getPrimaryStaffCoveredTodayBy(shadowStaffName, ss) {
   if (!shadowKey) return [];
   var rules = getShadowRulesMap(ss).map;
   var absState = getTodayAbsenceState(ss).activeAbsents;
+  // If this shadow staff member is ALSO absent today, do not assign shadow tasks to them (stay as-is)
+  if (absState[shadowKey]) return [];
   var covered = [];
   Object.keys(absState).forEach(function(absKey) {
     var absInfo = absState[absKey];
-    var effectiveShadow = resolveActiveShadow(absInfo.absentName, rules, absState) || absInfo.shadowName;
+    var effectiveShadow = resolveActiveShadow(absInfo.absentName, rules, absState);
     if (effectiveShadow && normalizeShadowKey(effectiveShadow) === shadowKey) {
       covered.push(absInfo.absentName);
     }
   });
   return covered;
+}
+
+function getTodayNonMisAbsentBlocker(activeAbsents, excludeName) {
+  var exKey = normalizeShadowKey(excludeName || "");
+  var keys = Object.keys(activeAbsents || {});
+  for (var i = 0; i < keys.length; i++) {
+    var k = keys[i];
+    if (exKey && k === exKey) continue;
+    var aName = activeAbsents[k].absentName;
+    var aRole = getStaffRoleByName(aName);
+    if (!isMisExemptRole(aRole)) return aName;
+  }
+  return "";
 }
 
 function isRoutineDueTodayServer(deadlineStr, freqType, nowDate) {
@@ -873,6 +883,7 @@ function getShadowManagementData() {
   var ss = getShadowSsHelper();
   var rulesObj = getShadowRulesMap(ss);
   var absObj = getTodayAbsenceState(ss);
+  var nonMisHolder = getTodayNonMisAbsentBlocker(absObj.activeAbsents, "");
   var master = ss.getSheetByName("staff master");
   var staffList = [];
   var seen = {};
@@ -888,11 +899,16 @@ function getShadowManagementData() {
       seen[key] = true;
       var rule = rulesObj.map[key];
       var isAbsent = Boolean(absObj.activeAbsents[key]);
+      var isMisEx = isMisExemptRole(sRole);
+      var isLocked = (!isAbsent && !isMisEx && Boolean(nonMisHolder));
       var effectiveShadow = isAbsent ? resolveActiveShadow(sName, rulesObj.map, absObj.activeAbsents) : (rule ? rule.shadow : "");
       staffList.push({
         name: sName,
         role: sRole,
+        isMisExempt: isMisEx,
         isAbsentToday: isAbsent,
+        isLockedToday: isLocked,
+        lockReason: isLocked ? ("Aaj " + nonMisHolder + " pehle se Absent hain — Chutti nahi milegi") : "",
         configuredShadow: rule ? rule.shadow : "",
         effectiveShadow: effectiveShadow
       });
@@ -903,6 +919,7 @@ function getShadowManagementData() {
     success: true,
     todayDate: absObj.todayStr,
     absentCount: absentCount,
+    nonMisAbsentName: nonMisHolder,
     staffList: staffList,
     rules: rulesObj.list
   };
@@ -917,8 +934,30 @@ function toggleStaffAbsentToday(absentName, markAbsent, markedBy) {
   var absObj = getTodayAbsenceState(ss);
   var rule = rulesObj.map[normalizeShadowKey(cleanAbsent)];
   var shadowName = rule ? rule.shadow : "";
-  if (markAbsent && !shadowName) {
-    return { success: false, message: cleanAbsent + " ka koi Shadow set nahi hai — pehle neeche Shadow assign karein!" };
+  var targetRole = getStaffRoleByName(cleanAbsent);
+  var targetIsMis = isMisExemptRole(targetRole);
+  if (markAbsent) {
+    if (!targetIsMis) {
+      var blocker = getTodayNonMisAbsentBlocker(absObj.activeAbsents, cleanAbsent);
+      if (blocker) {
+        return {
+          success: false,
+          lockedBy: blocker,
+          message: "🚫 Chutti Lock: Aaj " + blocker + " pehle se Absent hain — ek din mein sirf 1 staff chutti le sakta hai (sirf MIS ko chhodke)!"
+        };
+      }
+      var coveringNow = getPrimaryStaffCoveredTodayBy(cleanAbsent, ss);
+      if (coveringNow.length > 0) {
+        return {
+          success: false,
+          lockedBy: coveringNow[0],
+          message: "🚫 Chutti Lock: " + cleanAbsent + " aaj " + coveringNow.join(", ") + " ka Shadow kaam kar rahe hain — aaj chutti nahi mil sakti!"
+        };
+      }
+    }
+    if (!shadowName && !targetIsMis) {
+      return { success: false, message: cleanAbsent + " ka koi Shadow set nahi hai — pehle neeche Shadow assign karein!" };
+    }
   }
   var tz = Session.getScriptTimeZone();
   var now = new Date();
