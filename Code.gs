@@ -850,6 +850,93 @@ function getTodayNonMisAbsentBlocker(activeAbsents, excludeName) {
   return "";
 }
 
+// =====================================================================
+// 💬 STAFF WHATSAPP GROUPS & COMPULSORY ONE-TIME SHARE TRACKER
+// =====================================================================
+function ensureWhatsappGroupSheet(ss) {
+  ss = ss || getShadowSsHelper();
+  var sh = ss.getSheetByName("Staff_WhatsApp_Groups");
+  if (!sh) {
+    sh = ss.insertSheet("Staff_WhatsApp_Groups");
+    sh.appendRow(["Staff Name", "Role", "WhatsApp Group Name", "Updated By", "Updated At"]);
+  }
+  return sh;
+}
+
+function getStaffWhatsappGroupMap(ss) {
+  ss = ss || getShadowSsHelper();
+  var map = {};
+  try {
+    var sh = ss.getSheetByName("Staff_WhatsApp_Groups");
+    if (sh && sh.getLastRow() > 1) {
+      var rows = sh.getDataRange().getValues();
+      for (var i = 1; i < rows.length; i++) {
+        var sName = String(rows[i][0] || "").trim();
+        var gName = String(rows[i][2] || "").trim();
+        var key = normalizeShadowKey(sName);
+        if (key && gName) map[key] = gName;
+      }
+    }
+  } catch(e) {}
+  return map;
+}
+
+function getStaffWhatsappGroupName(staffName, ss) {
+  var clean = String(staffName || "").trim();
+  if (!clean) return "Staff WhatsApp Group";
+  var map = getStaffWhatsappGroupMap(ss);
+  var key = normalizeShadowKey(clean);
+  return map[key] || (clean + " WhatsApp Group");
+}
+
+function saveStaffWhatsappGroupRule(staffName, groupName, actorName) {
+  var ss = getShadowSsHelper();
+  var cleanStaff = String(staffName || "").trim();
+  var cleanGroup = String(groupName || "").trim();
+  if (!cleanStaff || !cleanGroup) {
+    return { success: false, message: "Staff name aur WhatsApp Group name dono zaroori hain." };
+  }
+  var sh = ensureWhatsappGroupSheet(ss);
+  var role = getStaffRoleByName(cleanStaff) || "Staff";
+  var tz = Session.getScriptTimeZone();
+  var nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  var rows = sh.getDataRange().getValues();
+  var targetKey = normalizeShadowKey(cleanStaff);
+  var foundRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (normalizeShadowKey(rows[i][0]) === targetKey) {
+      foundRow = i + 1;
+      break;
+    }
+  }
+  if (foundRow > 0) {
+    sh.getRange(foundRow, 2).setValue(role);
+    sh.getRange(foundRow, 3).setValue(cleanGroup);
+    sh.getRange(foundRow, 4).setValue(actorName || "CEO");
+    sh.getRange(foundRow, 5).setValue(nowStr);
+  } else {
+    sh.appendRow([cleanStaff, role, cleanGroup, actorName || "CEO", nowStr]);
+  }
+  SpreadsheetApp.flush();
+  var data = getShadowManagementData();
+  data.message = "✅ WhatsApp Group saved: " + cleanStaff + " ➔ " + cleanGroup;
+  return data;
+}
+
+function markOneTimeWaGroupShared(staffName, taskName, groupName, proofUrl, mode) {
+  var ss = getShadowSsHelper();
+  var sh = ss.getSheetByName("OneTime_WA_Share_Log");
+  if (!sh) {
+    sh = ss.insertSheet("OneTime_WA_Share_Log");
+    sh.appendRow(["Timestamp", "Staff Name", "Task Name", "WhatsApp Group", "Proof Photo URL", "Share Mode"]);
+  }
+  var tz = Session.getScriptTimeZone();
+  var nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  sh.appendRow([nowStr, String(staffName || ""), String(taskName || ""), String(groupName || ""), String(proofUrl || ""), String(mode || "WhatsApp Group")]);
+  SpreadsheetApp.flush();
+  return { success: true, loggedAt: nowStr };
+}
+
 function isRoutineDueTodayServer(deadlineStr, freqType, nowDate) {
   var freq = String(freqType || "Daily").toLowerCase();
   if (freq.indexOf("daily") !== -1) return true;
@@ -910,7 +997,8 @@ function getShadowManagementData() {
         isLockedToday: isLocked,
         lockReason: isLocked ? ("Aaj " + nonMisHolder + " pehle se Absent hain — Chutti nahi milegi") : "",
         configuredShadow: rule ? rule.shadow : "",
-        effectiveShadow: effectiveShadow
+        effectiveShadow: effectiveShadow,
+        whatsappGroupName: getStaffWhatsappGroupName(name, ss)
       });
     }
   }
@@ -3101,6 +3189,9 @@ function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadl
     }
   }
 
+  var typeLow = String(taskType || "").toLowerCase().trim();
+  var isOneTimeReturn = (isAdhoc === true) || typeLow.indexOf("ad-hoc") !== -1 || typeLow.indexOf("one-time") !== -1 || typeLow.indexOf("onetime") !== -1;
+  var waGroupName = getStaffWhatsappGroupName(staffName, ss);
   return {
     success: true,
     submitTime: submitTimeString,
@@ -3110,6 +3201,8 @@ function submitTaskWithProof(staffName, role, taskType, taskName, subTask, deadl
     taskName: taskName,
     staffName: staffName,
     fileUrl: fileUrl,
+    isOneTimeTask: isOneTimeReturn,
+    whatsappGroupName: waGroupName,
     ceoPhone: ceo ? ceo.phone : "",
     ceoName: ceo ? ceo.name : "Yash Barlota"
   };
