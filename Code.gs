@@ -998,7 +998,7 @@ function getShadowManagementData() {
         lockReason: isLocked ? ("Aaj " + nonMisHolder + " pehle se Absent hain — Chutti nahi milegi") : "",
         configuredShadow: rule ? rule.shadow : "",
         effectiveShadow: effectiveShadow,
-        whatsappGroupName: getStaffWhatsappGroupName(name, ss)
+        whatsappGroupName: getStaffWhatsappGroupName(sName, ss)
       });
     }
   }
