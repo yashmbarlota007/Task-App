@@ -3103,7 +3103,46 @@
         html += "  <div id='shadowRuleMsg' style='font-size:11.5px; font-weight:700; text-align:center; margin-top:6px;'></div>";
         html += "</div>";
 
+        html += "<div style='font-size:12px; font-weight:800; color:var(--text-main); text-transform:uppercase; margin:16px 0 8px 0;'>3️⃣ Staff WhatsApp Groups (One-Time Compulsory Alert)</div>";
+        html += "<div style='background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:10px; padding:10px;'>";
+        html += "  <div style='font-size:11px; color:var(--text-muted); margin-bottom:8px;'>Jab koi staff One-Time task submit karega, unhe compulsory is WhatsApp Group me Proof bhejna hoga:</div>";
+        for (var g = 0; g < staff.length; g++) {
+          var sg = staff[g];
+          var encSg = encodeURIComponent(sg.name).replace(/'/g, "%27");
+          var curGrp = sg.whatsappGroupName || (sg.name + " WhatsApp Group");
+          html += "  <div style='display:flex; gap:6px; align-items:center; margin-bottom:7px;'>";
+          html += "    <div style='min-width:95px; max-width:110px; font-size:11px; font-weight:700; color:var(--text-main); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;'>" + cockpitEsc(sg.name) + "</div>";
+          html += "    <input type='text' id='waGrpInput_" + g + "' value='" + cockpitEsc(curGrp) + "' placeholder='WhatsApp Group Name' style='flex:1; padding:6px 8px; font-size:11.5px; border:1px solid #cbd5e1; border-radius:6px; margin:0;'/>";
+          html += "    <button type='button' onclick=\"onSaveStaffWhatsappGroup('" + encSg + "', 'waGrpInput_" + g + "', this)\" style='background:#16a34a; color:#fff; border:none; border-radius:6px; padding:6px 9px; font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0;'>💾 Save</button>";
+          html += "  </div>";
+        }
+        html += "  <div id='waGroupSaveMsg' style='font-size:11.5px; font-weight:700; text-align:center; margin-top:4px;'></div>";
+        html += "</div>";
+
         content.innerHTML = html;
+      }
+
+      function onSaveStaffWhatsappGroup(encName, inputId, btnEl) {
+        var name = "";
+        try { name = decodeURIComponent(encName || ""); } catch(e) { name = encName || ""; }
+        var inp = document.getElementById(inputId);
+        var gName = inp ? inp.value.trim() : "";
+        if (!gName) { alert("Kripya WhatsApp Group name likhein!"); return; }
+        if (btnEl) { btnEl.disabled = true; btnEl.innerText = "⏳"; }
+        var ceoName = (typeof loggedInUser !== "undefined" && loggedInUser && loggedInUser.name) ? loggedInUser.name : "CEO";
+        google.script.run.withSuccessHandler(function(res) {
+          if (btnEl) { btnEl.disabled = false; btnEl.innerText = "💾 Save"; }
+          if (res && res.success) {
+            renderShadowModalContent(res);
+            var msgEl = document.getElementById("waGroupSaveMsg");
+            if (msgEl && res.message) { msgEl.style.color = "#15803d"; msgEl.innerText = res.message; }
+          } else {
+            alert((res && res.message) || "Save failed");
+          }
+        }).withFailureHandler(function(err) {
+          if (btnEl) { btnEl.disabled = false; btnEl.innerText = "💾 Save"; }
+          alert("Error: " + (err && err.message ? err.message : err));
+        }).saveStaffWhatsappGroupRule(name, gName, ceoName);
       }
 
       function onToggleStaffAbsent(encName, markAbsent, btnEl) {
@@ -4272,9 +4311,11 @@
                       else oTabBtn.classList.remove("has-pending-adhoc");
                     }
                     renderStaffContent(); 
+                  checkPendingOneTimeWaLock();
                   }).getOrdersForRole(loggedInUser.role, loggedInUser.name);
                 } else {
                   renderStaffContent(); 
+                  checkPendingOneTimeWaLock();
                 }
             }).getAdhocTasksForStaff(loggedInUser.name);
         }).getTasksForRole(loggedInUser.role, loggedInUser.name);
@@ -5476,6 +5517,8 @@ function renderStaffContent() {
         var base64Data = processedWatermarkedBase64;
         var mimeType = processedWatermarkedMime || "image/jpeg";
         var fileName = processedWatermarkedFileName || ("proof_" + Date.now() + ".jpg");
+        var submittedTaskSnapshot = selectedTaskObj ? Object.assign({}, selectedTaskObj) : {};
+        var submittedProofDataUrl = processedWatermarkedBase64 ? ("data:" + mimeType + ";base64," + processedWatermarkedBase64) : "";
 
         uploadBtn.innerText = "⏳ Uploading Proof...";
         uploadBtn.disabled = true;
@@ -5493,7 +5536,7 @@ function renderStaffContent() {
           updatePointsUI(res.pointsEarned);
           closeModal();
           renderStaffContent();
-          showStaffSubmittedModal(selectedTaskObj, res);
+          showStaffSubmittedModal(submittedTaskSnapshot, res, submittedProofDataUrl);
         }
 
         function handleFailure(err) {
@@ -5889,15 +5932,270 @@ function renderStaffContent() {
       // =====================================================================
       // 📱 STAFF CONFIRMATION MODAL WITH WHATSAPP TO CEO
       // =====================================================================
-      function showStaffSubmittedModal(taskObj, res) {
-        var pts = res && res.pointsEarned ? res.pointsEarned : 10;
-        var ceoPhone = (res && res.ceoPhone) ? res.ceoPhone.toString().replace(/[^0-9]/g, '') : '';
-        var ceoName = (res && res.ceoName) ? res.ceoName : 'Yash Barlota';
-        var tName = (taskObj && taskObj.task) ? taskObj.task : 'Assigned Task';
-        var sub = (taskObj && taskObj.subTask) ? (' - ' + taskObj.subTask) : '';
+      var activeOtWaCtx = null;
+      var activeOtWaShared = false;
 
-        var msg = 'Hello ' + ceoName + ' Sir,\nMaine task complete kar diya hai:\n📋 Task: ' + tName + sub + '\n⏱️ Time: ' + (res.submitTime || 'Now') + '\n🏆 Points: +' + pts + ' Pts\nStatus: Verified ✅';
-        var waUrl = ceoPhone ? ('https://wa.me/' + (ceoPhone.startsWith('91') ? ceoPhone : ('91' + ceoPhone)) + '?text=' + encodeURIComponent(msg)) : ('https://wa.me/?text=' + encodeURIComponent(msg));
+      function isOneTimeTaskObj(taskObj, res) {
+        if (res && res.isOneTimeTask === true) return true;
+        if (!taskObj) return false;
+        if (taskObj.isAdhocModal === true || taskObj.isAdhocAssigned === true) return true;
+        var t = String(taskObj.type || "").toLowerCase();
+        return t.indexOf("ad-hoc") !== -1 || t.indexOf("one-time") !== -1 || t.indexOf("onetime") !== -1;
+      }
+
+      function getOtWaLockStorageKey() {
+        var u = (typeof loggedInUser !== "undefined" && loggedInUser && loggedInUser.name) ? loggedInUser.name : "staff";
+        return "yt_ot_wa_lock_" + String(u).toLowerCase().replace(/[^a-z0-9]/g, "");
+      }
+
+      function saveOtWaPendingLock(ctx) {
+        try {
+          var slim = {
+            taskName: ctx.taskName,
+            staffName: ctx.staffName,
+            role: ctx.role,
+            submitTime: ctx.submitTime,
+            pointsEarned: ctx.pointsEarned,
+            isOnTime: ctx.isOnTime,
+            fileUrl: ctx.fileUrl,
+            whatsappGroupName: ctx.whatsappGroupName,
+            assignedBy: ctx.assignedBy,
+            shadowFor: ctx.shadowFor
+          };
+          localStorage.setItem(getOtWaLockStorageKey(), JSON.stringify(slim));
+        } catch(e) {}
+      }
+
+      function clearOtWaPendingLock() {
+        try { localStorage.removeItem(getOtWaLockStorageKey()); } catch(e) {}
+      }
+
+      function checkPendingOneTimeWaLock() {
+        try {
+          if (typeof loggedInUser === "undefined" || !loggedInUser || !loggedInUser.name) return;
+          var raw = localStorage.getItem(getOtWaLockStorageKey());
+          if (!raw) return;
+          var ctx = JSON.parse(raw);
+          if (ctx && ctx.taskName) {
+            openCompulsoryOneTimeWaModal(ctx);
+          }
+        } catch(e) {}
+      }
+
+      function buildOneTimeWaGroupMessage(ctx) {
+        var lines = [];
+        lines.push("⚡ *ONE-TIME TASK COMPLETED ✅*");
+        lines.push("");
+        lines.push("👤 *Staff:* " + (ctx.staffName || "Staff") + (ctx.role ? (" (" + ctx.role + ")") : ""));
+        if (ctx.shadowFor) {
+          lines.push("🔁 *Shadow Covered For:* " + ctx.shadowFor);
+        }
+        lines.push("📋 *Task:* " + (ctx.taskName || "One-Time Task"));
+        if (ctx.assignedBy) {
+          lines.push("🧑‍💼 *Assigned By:* " + ctx.assignedBy);
+        }
+        lines.push("⏱️ *Completed At:* " + (ctx.submitTime || "Now"));
+        lines.push("🏆 *Status:* " + (ctx.isOnTime ? "✅ On-Time" : "⚠️ Completed") + " (+" + (ctx.pointsEarned || 10) + " Pts)");
+        if (ctx.fileUrl) {
+          lines.push("📸 *Proof Photo:* " + ctx.fileUrl);
+        }
+        lines.push("");
+        lines.push("_Sent via Yash Marketing Task App_");
+        return lines.join("\n");
+      }
+
+      function openWhatsAppGroupPickerUrl(msg) {
+        var waWebUrl = "https://api.whatsapp.com/send?text=" + encodeURIComponent(msg);
+        var opened = false;
+        try {
+          var w = window.open(waWebUrl, "_blank");
+          if (w) opened = true;
+        } catch(e) {}
+        if (!opened) {
+          try {
+            if (window.top && window.top !== window) {
+              window.top.location.href = waWebUrl;
+              opened = true;
+            }
+          } catch(e2) {}
+        }
+        if (!opened) {
+          var a = document.createElement("a");
+          a.href = waWebUrl;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        }
+      }
+
+      function dataUrlToProofFile(dataUrl, fileName) {
+        var arr = String(dataUrl || "").split(",");
+        var mimeMatch = arr[0] ? arr[0].match(/:(.*?);/) : null;
+        var mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+        var bstr = atob(arr[1] || "");
+        var n = bstr.length;
+        var u8 = new Uint8Array(n);
+        while (n--) u8[n] = bstr.charCodeAt(n);
+        return new File([u8], fileName || "one_time_proof.jpg", { type: mime });
+      }
+
+      function setOtWaShareCompletedState(modeLabel) {
+        activeOtWaShared = true;
+        var unlockBtn = document.getElementById("otWaUnlockBtn");
+        if (unlockBtn) {
+          unlockBtn.disabled = false;
+          unlockBtn.style.background = "#16a34a";
+          unlockBtn.style.color = "#ffffff";
+          unlockBtn.style.borderColor = "#15803d";
+          unlockBtn.style.cursor = "pointer";
+          unlockBtn.innerText = "✅ WhatsApp Group me Bhej Diya — Continue App";
+        }
+        var stEl = document.getElementById("otWaShareStatusMsg");
+        if (stEl) {
+          stEl.style.color = "#15803d";
+          stEl.innerHTML = "✅ Share triggered (" + cockpitEsc(modeLabel || "WhatsApp") + ")! Group me Send karne ke baad neeche Green button dabayein.";
+        }
+      }
+
+      async function triggerOneTimeWaShare(btnEl) {
+        if (!activeOtWaCtx) return;
+        var msg = buildOneTimeWaGroupMessage(activeOtWaCtx);
+        var stEl = document.getElementById("otWaShareStatusMsg");
+        if (activeOtWaCtx.proofDataUrl && navigator.share && navigator.canShare) {
+          try {
+            var proofFile = dataUrlToProofFile(activeOtWaCtx.proofDataUrl, "task_proof_" + Date.now() + ".jpg");
+            if (navigator.canShare({ files: [proofFile] })) {
+              await navigator.share({
+                files: [proofFile],
+                title: "One-Time Task Proof",
+                text: msg
+              });
+              setOtWaShareCompletedState("Photo + Message Shared");
+              return;
+            }
+          } catch(shareErr) {
+            if (shareErr && shareErr.name === "AbortError") {
+              if (stEl) {
+                stEl.style.color = "#dc2626";
+                stEl.innerText = "⚠️ Share cancel hua! Compulsory hai: WhatsApp Group select karke Photo + Update Send karein.";
+              }
+              return;
+            }
+          }
+        }
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg); } catch(ce) {}
+        openWhatsAppGroupPickerUrl(msg);
+        setOtWaShareCompletedState("WhatsApp Link Opened");
+      }
+
+      function triggerOneTimeWaDirectLink() {
+        if (!activeOtWaCtx) return;
+        var msg = buildOneTimeWaGroupMessage(activeOtWaCtx);
+        try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg); } catch(ce) {}
+        openWhatsAppGroupPickerUrl(msg);
+        setOtWaShareCompletedState("Direct Group Picker");
+      }
+
+      function confirmOneTimeWaUnlock() {
+        if (!activeOtWaShared) {
+          alert("⚠️ Pehle apna proof WhatsApp Group me bhejein, tabhi aage badh sakte hain!");
+          return;
+        }
+        var ctx = activeOtWaCtx;
+        clearOtWaPendingLock();
+        activeOtWaCtx = null;
+        activeOtWaShared = false;
+        var mod = document.getElementById("oneTimeWaLockModal");
+        if (mod) mod.remove();
+        if (ctx && google && google.script && google.script.run) {
+          try {
+            google.script.run.markOneTimeWaGroupShared(ctx.staffName || "", ctx.taskName || "", ctx.whatsappGroupName || "", ctx.fileUrl || "", "Confirmed");
+          } catch(e) {}
+        }
+      }
+
+      function openCompulsoryOneTimeWaModal(ctx) {
+        activeOtWaCtx = ctx;
+        activeOtWaShared = false;
+        saveOtWaPendingLock(ctx);
+
+        var existing = document.getElementById("oneTimeWaLockModal");
+        if (existing) existing.remove();
+
+        var msgPreview = buildOneTimeWaGroupMessage(ctx);
+        var grpName = ctx.whatsappGroupName || ((ctx.staffName || "Staff") + " WhatsApp Group");
+        var imgUrl = ctx.proofDataUrl || "";
+        if (!imgUrl && ctx.fileUrl && typeof extractDriveFileIdSafe === "function") {
+          var fId = extractDriveFileIdSafe(ctx.fileUrl);
+          if (fId) imgUrl = "https://drive.google.com/thumbnail?id=" + fId + "&sz=w600";
+        }
+
+        var proofImgHtml = imgUrl
+          ? ("<div style='margin:10px 0; text-align:center;'><img src='" + imgUrl + "' style='max-height:150px; max-width:100%; border-radius:10px; border:2px solid #bbf7d0; object-fit:contain;' alt='Uploaded Proof'/></div>")
+          : "";
+
+        var proofLinkHtml = ctx.fileUrl
+          ? ("<div style='margin:6px 0 10px 0; font-size:11px; text-align:center;'><a href='" + cockpitEsc(ctx.fileUrl) + "' target='_blank' style='color:#1d4ed8; font-weight:700; text-decoration:underline;'>🔗 Proof Drive Photo Link Ready</a></div>")
+          : "";
+
+        var modalHtml = "<div id='oneTimeWaLockModal' style='position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.82); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; z-index:99999; padding:14px; overflow-y:auto;'>" +
+          "<div style='background:#ffffff; border-radius:16px; max-width:420px; width:100%; padding:18px; box-shadow:0 24px 48px rgba(0,0,0,0.32); border:2px solid #16a34a;'>" +
+            "<div style='display:flex; align-items:center; justify-content:center; gap:8px; margin-bottom:8px;'>" +
+              "<span style='background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;'>🔒 COMPULSORY STEP</span>" +
+              "<span style='background:#dcfce7; color:#15803d; border:1px solid #bbf7d0; font-size:10.5px; font-weight:800; padding:3px 9px; border-radius:20px;'>+" + (ctx.pointsEarned || 10) + " Pts Saved</span>" +
+            "</div>" +
+            "<h3 style='margin:0 0 4px 0; color:#0f172a; font-size:17px; font-weight:800; text-align:center;'>WhatsApp Group me Proof Bhejein</h3>" +
+            "<p style='margin:0 0 10px 0; font-size:12px; color:#475569; text-align:center; line-height:1.4;'>One-Time Task complete ho gaya hai! Apne WhatsApp Group me Proof Photo ke saath update bhejna zaroori hai.</p>" +
+            "<div style='background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:8px 12px; margin-bottom:8px; text-align:center;'>" +
+              "<div style='font-size:10.5px; font-weight:700; color:#166534; text-transform:uppercase;'>📌 Is WhatsApp Group me Bhejein:</div>" +
+              "<div style='font-size:14px; font-weight:800; color:#14532d; margin-top:2px;'>💬 " + cockpitEsc(grpName) + "</div>" +
+            "</div>" +
+            proofImgHtml + proofLinkHtml +
+            "<pre style='background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 10px; font-size:11px; color:#334155; white-space:pre-wrap; word-break:break-word; max-height:110px; overflow-y:auto; margin:0 0 10px 0; font-family:inherit; text-align:left;'>" + cockpitEsc(msgPreview) + "</pre>" +
+            "<div style='display:flex; flex-direction:column; gap:8px;'>" +
+              "<button type='button' id='otWaNativeShareBtn' onclick='triggerOneTimeWaShare(this)' style='width:100%; background:#16a34a; color:#ffffff; border:none; border-radius:10px; padding:12px 14px; font-size:13.5px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(22,163,74,0.3);'>📤 Send Proof Photo + Message to WhatsApp Group</button>" +
+              "<button type='button' id='otWaDirectLinkBtn' onclick='triggerOneTimeWaDirectLink()' style='width:100%; background:#f0fdf4; color:#15803d; border:1.5px solid #86efac; border-radius:10px; padding:9px 12px; font-size:12px; font-weight:700; cursor:pointer;'>💬 Direct WhatsApp Group Picker (Text + Proof Link)</button>" +
+              "<div id='otWaShareStatusMsg' style='font-size:11.5px; font-weight:700; color:#b45309; text-align:center; min-height:16px;'>⏳ Pehle upar wale green button se WhatsApp Group me bhejein...</div>" +
+              "<button type='button' id='otWaUnlockBtn' onclick='confirmOneTimeWaUnlock()' disabled style='width:100%; background:#e2e8f0; color:#64748b; border:1px solid #cbd5e1; border-radius:10px; padding:10px 14px; font-size:12.5px; font-weight:800; cursor:not-allowed;'>🔒 Pehle WhatsApp Group me Bhejein</button>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+
+        var wrapper = document.createElement("div");
+        wrapper.innerHTML = modalHtml;
+        document.body.appendChild(wrapper.firstChild);
+      }
+
+      function showStaffSubmittedModal(taskObj, res, proofDataUrl) {
+        var pts = res && res.pointsEarned ? res.pointsEarned : 10;
+        var tName = (taskObj && taskObj.task) ? taskObj.task : ((res && res.taskName) ? res.taskName : "Assigned Task");
+        var sub = (taskObj && taskObj.subTask) ? (" - " + taskObj.subTask) : "";
+        var sName = (res && res.staffName) ? res.staffName : ((typeof loggedInUser !== "undefined" && loggedInUser) ? loggedInUser.name : "Staff");
+        var sRole = (typeof loggedInUser !== "undefined" && loggedInUser && loggedInUser.role) ? loggedInUser.role : "";
+
+        if (isOneTimeTaskObj(taskObj, res)) {
+          openCompulsoryOneTimeWaModal({
+            taskName: tName + sub,
+            staffName: sName,
+            role: sRole,
+            submitTime: (res && res.submitTime) ? res.submitTime : "Now",
+            pointsEarned: pts,
+            isOnTime: Boolean(res && res.isOnTime),
+            fileUrl: (res && res.fileUrl) ? res.fileUrl : "",
+            whatsappGroupName: (res && res.whatsappGroupName) ? res.whatsappGroupName : (sName + " WhatsApp Group"),
+            assignedBy: (taskObj && taskObj.assignedBy) ? taskObj.assignedBy : "",
+            shadowFor: (taskObj && taskObj.shadowFor) ? taskObj.shadowFor : "",
+            proofDataUrl: proofDataUrl || ""
+          });
+          return;
+        }
+
+        var ceoPhone = (res && res.ceoPhone) ? res.ceoPhone.toString().replace(/[^0-9]/g, "") : "";
+        var ceoName = (res && res.ceoName) ? res.ceoName : "Yash Barlota";
+        var msg = "Hello " + ceoName + " Sir,\nMaine task complete kar diya hai:\n📋 Task: " + tName + sub + "\n⏱️ Time: " + ((res && res.submitTime) || "Now") + "\n🏆 Points: +" + pts + " Pts" + ((res && res.fileUrl) ? ("\n📸 Proof: " + res.fileUrl) : "") + "\nStatus: Verified ✅";
+        var waUrl = ceoPhone ? ("https://wa.me/" + (ceoPhone.startsWith("91") ? ceoPhone : ("91" + ceoPhone)) + "?text=" + encodeURIComponent(msg)) : ("https://wa.me/?text=" + encodeURIComponent(msg));
 
         var modalHtml = '<div id="staffSubmittedModal" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(15,23,42,0.6); display:flex; align-items:center; justify-content:center; z-index:99999; padding:16px;">' +
           '<div style="background:#ffffff; border-radius:16px; max-width:400px; width:100%; padding:22px; text-align:center; box-shadow:0 20px 40px rgba(0,0,0,0.2); animation:slideUp 0.25s ease;">' +
@@ -5918,13 +6216,13 @@ function renderStaffContent() {
           '</div>' +
         '</div>';
 
-        var existing = document.getElementById('staffSubmittedModal');
+        var existing = document.getElementById("staffSubmittedModal");
         if (existing) existing.remove();
-        var wrapper = document.createElement('div');
+        var wrapper = document.createElement("div");
         wrapper.innerHTML = modalHtml;
         document.body.appendChild(wrapper.firstChild);
       }
-  
+
       var activeRadarFilter = 'all';
 
       function loadAdminRadar() {
